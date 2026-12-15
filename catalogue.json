@@ -61,7 +61,7 @@
             "add"
           ],
           "acceptance": "Return the XOR of two i64 coefficients with unchanged caller, host and store.",
-          "tests": "Run tests/field-k.mjs over boundary vectors and every ordered basis pair."
+          "tests": "Run ./ltp test field-k.add against upstream K over boundary inputs and every ordered basis pair."
         },
         {
           "id": "field-k.mul",

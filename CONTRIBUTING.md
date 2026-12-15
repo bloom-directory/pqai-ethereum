@@ -20,11 +20,11 @@ Model: <model>
 
 ## Replay
 
-Use Docker with linux/amd64 support, Node.js and wasm-tools 1.252.0. The checker image tag hashes [.github/proof-toolchain](.github/proof-toolchain/Dockerfile). The CLI can reuse a cached Left to Prove image with that tag, pull the project image or build locally. LTP_IMAGE selects an explicit local image.
+Use Docker with linux/amd64 support, current stable Rust and Cargo for tests, and wasm-tools 1.252.0 for native replay. The checker image tag hashes [.github/proof-toolchain](.github/proof-toolchain/Dockerfile). The CLI can reuse a cached Left to Prove image with that tag, pull the project image or build locally. LTP_IMAGE selects an explicit local image.
 
 ```sh
 ./ltp scopes                       # Before implementation, compile registered statements
-node tests/field-k.mjs             # After writing k.wat
+./ltp test field-k.add             # Compare k.wat with upstream Rust
 ./ltp check field-k                # Replay the working tree with the proof
 ./ltp accept field-k.add           # Check the claim against main
 python3 -B -m unittest discover -s .github/scripts
@@ -44,7 +44,7 @@ To take over, check `./ltp next --all` and the previous draft. Wait for closure 
 
 Run `./ltp next --scope` and read the milestone in [catalogue.json](catalogue.json). Use `./ltp claim <milestone-id> --scope` for an available scope. A scope claim reserves the proposal. It does not certify the interface or authorize proof credit.
 
-Propose SPEC.md, Contract.v, fixtures.json, milestones.json and verify.conf under the target. Use the exact catalogue ID and ordered requires list. Give every statement its own theorem and define accepted as the ordered conjunction. Preserve previous theorem types and byte bindings. Keep a stable module for operations that share an ABI. State each obligation over its required export so additional exports do not invalidate it.
+Propose SPEC.md, Contract.v, adapter.rs, fixtures.json, milestones.json and verify.conf under the target. Use the exact catalogue ID and ordered requires list. Give every statement its own theorem and define accepted as the ordered conjunction. Preserve previous theorem types and byte bindings. Keep a stable module for operations that share an ABI. State each obligation over its required export so additional exports do not invalidate it.
 
 Follow [Wasm ABI v1](tests/README.md#wasm-abi-v1) for imports, memory and buffer ownership. For cross-target calls, declare the provider milestone in `requires` and include its artifact records in the consumer’s verify.conf with identical names and paths. Declare imported contracts and proof sources in dependency order. Every milestone defaults to all artifacts in registry order. If a later scope adds an artifact, pin earlier milestones to their original ordered names with `artifacts` in milestones.json. The headline takes all bytes. Each milestone must bind its own module and the bytes required by its prerequisites.
 
@@ -52,11 +52,9 @@ Write the consumer contract to decode those bytes and resolve each import to the
 
 Run `python3 .github/scripts/catalogue.py --refresh` and include catalogue.json with the scope. Only derived readiness changes are allowed in that file on a scope PR. Run `./ltp scopes` and obtain independent review. Propose new IDs, changes to planned dependencies and reference updates separately as repository maintenance. Contributions are Apache-2.0. No seed amounts have been assigned.
 
-### Fixtures
+### Reference testing
 
-Every registered milestone needs positive, boundary and negative cases in the target's [fixtures.json](targets/field-k/fixtures.json). Include a pinned source or reference algorithm in `reference`, a reproducible repository-root `command`, and a `cases` object keyed by milestone ID. Each case gives `kind`, `input` and `expected`. Specify encoding, initial state, observable effects and any generation seed in SPEC.md.
-
-Exercise a real rejection when defined. For total functions supply a distinct `forbidden` result from a plausible faulty implementation in the negative case. Cover each advertised outcome. CI checks coverage for every registered ID. Reviewers independently reproduce the results. For Field K, `field-k.<operation>` registers the scalar export `k_<operation>` with hyphens converted to underscores. Use a consistent number of 16-digit hex operands per operation. Run `node tests/field-k.mjs --require=field-k.<operation>` to require that export. Use `node tests/field-k.mjs --fixtures` to check the field examples before implementing Wasm.
+The scope contributor supplies the reference binding and coverage plan under the target. Follow the [adapter interface and test budgets](tests/README.md#registering-a-scope). Provide positive, negative and boundary inputs for every registered milestone. Prefer upstream known answers and run `./ltp test <target>` before submission. A proof contributor supplies WAT and Rocq proof sources and keeps the scope files fixed. Run `./ltp test <milestone>` on the implementation and include the result alongside proof replay.
 
 ### Shared proof steps
 

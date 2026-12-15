@@ -28,6 +28,8 @@ Usage: ./ltp <command> [options]
                                CI does, from the working tree. --native uses
                                $WASMCERT and the local opam switch instead
                                of the checker image.
+  test <target[.milestone] | --all> [--extended]
+                               Compare Wasm with the pinned Rust verifier.
   scopes                       Compile contracts and check registered milestones.
   accept <target.milestone>    Check a proof against main and audit assumptions.
   submit [--no-check] [--dry-run]
@@ -469,6 +471,7 @@ command=$1
 shift
 case $command in
     scopes|accept) cmd_accept "$@" ;;
+    test) exec bash "$root/tests/run.sh" "$@" ;;
     next) cmd_next "$@" ;;
     claim) cmd_claim "$@" ;;
     check) cmd_check "$@" ;;

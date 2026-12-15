@@ -34,7 +34,7 @@ def validate_scope(folder, changes):
     config = folder / "verify.conf"
     if config.is_symlink() or not config.is_file():
         sys.exit(f"A scope submission must provide {config}.")
-    scope_files = ("SPEC.md", "Contract.v", "fixtures.json", "milestones.json", "verify.conf")
+    scope_files = ("SPEC.md", "Contract.v", "fixtures.json", "milestones.json", "verify.conf", "adapter.rs")
     allowed = {str(folder / name) for name in scope_files}
     for path in changes:
         if path not in allowed:
@@ -60,7 +60,7 @@ def validate_milestone_statements(folder):
 def validate_proof_changes(folder, changes):
     # The acceptance check reads these from the base branch, so a proof
     # can't change what it's checked against.
-    for protected in ("Contract.v", "milestones.json", "verify.conf", "fixtures.json"):
+    for protected in ("Contract.v", "milestones.json", "verify.conf", "fixtures.json", "adapter.rs"):
         if str(folder / protected) in changes:
             sys.exit(f"A proof submission must not change {folder}/{protected}. Use a scope submission.")
 
