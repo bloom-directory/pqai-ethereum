@@ -1,98 +1,106 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2010" viewBox="0 0 1200 2010" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2225" viewBox="0 0 1200 2225" role="img" aria-labelledby="title desc">
 <title id="title">From a claim to verifier.wasm</title>
 <desc id="desc">Choose a scope or proof claim. Submit for automated checks and independent review. Merge and replay on main. Repeat until every milestone is proved. Compare the exact linked verifier with Rust and Lean for release.</desc>
 <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#62758B"/></marker></defs>
-<rect width="1200" height="2010" fill="#F8FAFC"/>
+<rect width="1200" height="2225" fill="#F8FAFC"/>
 <g font-family="Arial, Helvetica, sans-serif">
-<text x="80" y="52" font-size="18" fill="#006856" font-weight="700" text-anchor="start">PQAI ETHEREUM / STREAM A</text>
+<text x="80" y="52" font-size="18" fill="#006856" font-weight="700" text-anchor="start">PQAI ETHEREUM  /  STREAM A  /  HOSTED WORKFLOW</text>
 <text x="78" y="110" font-size="50" fill="#142840" font-weight="700" text-anchor="start">From a claim to verifier.wasm</text>
-<text x="80" y="149" font-size="23" fill="#354D67" font-weight="400" text-anchor="start">Each scope defines a contract. Each proof binds it to exact Wasm bytes.</text>
-<rect x="80" y="178" width="18" height="18" rx="5" fill="#164FC1" stroke="none" stroke-width="1.6"/>
-<text x="109" y="194" font-size="20" fill="#142840" font-weight="700" text-anchor="start">Contributor</text>
-<rect x="307" y="178" width="18" height="18" rx="5" fill="#006856" stroke="none" stroke-width="1.6"/>
-<text x="336" y="194" font-size="20" fill="#142840" font-weight="700" text-anchor="start">CI</text>
-<rect x="420" y="178" width="18" height="18" rx="5" fill="#6737AB" stroke="none" stroke-width="1.6"/>
-<text x="449" y="194" font-size="20" fill="#142840" font-weight="700" text-anchor="start">Reviewer</text>
-<rect x="621" y="178" width="18" height="18" rx="5" fill="#92410C" stroke="none" stroke-width="1.6"/>
-<text x="650" y="194" font-size="20" fill="#142840" font-weight="700" text-anchor="start">Maintainer</text>
-<text x="1120" y="194" font-size="15" fill="#62758B" font-weight="700" text-anchor="end">CONTRIBUTOR WORKFLOW</text>
-<rect x="224" y="233" width="752" height="144" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
-<text x="249" y="263" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
-<text x="249" y="296" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Choose available work on current main</text>
-<text x="249" y="329" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp next --scope --all   or   ./ltp next --all</text>
-<text x="249" y="357" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Check the latest replay, prerequisites and active draft claims.</text>
-<path d="M600 377 V403 H330 V447" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
-<path d="M600 403 H870 V447" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
-<rect x="130.0" y="410" width="400" height="28" rx="7" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
-<text x="330" y="430" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">OPEN SCOPE · PREREQUISITES REGISTERED</text>
-<rect x="695.0" y="410" width="350" height="28" rx="7" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
-<text x="870" y="430" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">REGISTERED · DEPENDENCIES PROVED</text>
-<rect x="80" y="451" width="500" height="208" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
-<text x="105" y="481" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
-<text x="105" y="514" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Claim a scope</text>
-<text x="105" y="547" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp claim &lt;id&gt; --scope</text>
-<text x="105" y="575" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Define the ABI, contract and milestone.</text>
-<text x="105" y="603" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Supply the upstream adapter and fixtures.</text>
-<text x="105" y="631" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Refresh the catalogue and run ./ltp scopes.</text>
-<rect x="620" y="451" width="500" height="208" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
-<text x="645" y="481" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
-<text x="645" y="514" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Claim a proof</text>
-<text x="645" y="547" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp claim &lt;id&gt;</text>
-<text x="645" y="575" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Write the WAT and Rocq proof.</text>
-<text x="645" y="603" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp test &lt;id&gt; &amp;&amp; ./ltp check &lt;target&gt;</text>
-<text x="645" y="631" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp accept &lt;id&gt;</text>
-<path d="M330 659 V681 H600 V704" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
-<path d="M870 659 V681 H600" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round" />
-<rect x="224" y="708" width="752" height="119" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
-<text x="249" y="738" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
-<text x="249" y="771" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Submit the draft for review</text>
-<text x="249" y="804" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Commit changes, record evidence and credit, then run ./ltp submit.</text>
-<path d="M600 827 V859" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
-<rect x="224" y="863" width="752" height="173" rx="17" fill="#E1F6F0" stroke="#95D6C6" stroke-width="1.6"/>
-<text x="249" y="893" font-size="16" fill="#006856" font-weight="700" text-anchor="start">CI</text>
-<text x="249" y="926" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Check the PR and replay the proofs</text>
-<text x="249" y="959" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Scope PRs check the registry, contracts and reference fixtures.</text>
-<text x="249" y="987" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Proof PRs check exact bytes, theorem types and assumptions.</text>
-<text x="249" y="1015" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Compare replayed Wasm with pinned leanVM Rust via ./ltp test --all.</text>
-<path d="M600 1036 V1068" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
-<rect x="224" y="1072" width="752" height="146" rx="17" fill="#F1ECFF" stroke="#CEBCF0" stroke-width="1.6"/>
-<text x="249" y="1102" font-size="16" fill="#6737AB" font-weight="700" text-anchor="start">REVIEWER</text>
-<text x="249" y="1135" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Independently review the guarantee</text>
-<text x="249" y="1168" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Check upstream semantics, reachable cases and counterexamples.</text>
-<text x="249" y="1196" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Review imports, memory effects and termination.</text>
-<path d="M224 944 H117 V768 H220" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)" stroke-dasharray="8 8"/>
-<path d="M224 1146 H117 V944" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  stroke-dasharray="8 8"/>
-<rect x="57" y="1010" width="120" height="65" rx="4" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
-<text x="117" y="1033" font-size="18" fill="#354D67" font-weight="700" text-anchor="middle">Revise</text>
-<text x="117" y="1056" font-size="18" fill="#354D67" font-weight="700" text-anchor="middle">and retry</text>
-<path d="M600 1218 V1250" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
-<rect x="224" y="1254" width="752" height="119" rx="17" fill="#FFF1DE" stroke="#F0C99E" stroke-width="1.6"/>
-<text x="249" y="1284" font-size="16" fill="#92410C" font-weight="700" text-anchor="start">MAINTAINER</text>
-<text x="249" y="1317" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Merge the approved revision</text>
-<text x="249" y="1350" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Confirm the checks passed on the reviewed commit.</text>
-<path d="M600 1373 V1405" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
-<rect x="224" y="1409" width="752" height="144" rx="17" fill="#E1F6F0" stroke="#95D6C6" stroke-width="1.6"/>
-<text x="249" y="1439" font-size="16" fill="#006856" font-weight="700" text-anchor="start">CI</text>
-<text x="249" y="1472" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Replay on main and publish the checked IDs</text>
-<text x="249" y="1505" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Credit only proofs in the successful report for this revision.</text>
-<text x="249" y="1533" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">A registered scope unlocks work and earns no proof credit.</text>
-<path d="M600 1553 V1582" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
-<rect x="310" y="1586" width="580" height="63" rx="31" fill="#FFFFFF" stroke="#8092AA" stroke-width="1.6"/>
-<text x="600" y="1626" font-size="23" fill="#142840" font-weight="700" text-anchor="middle">Every milestone proved on this revision?</text>
-<path d="M890 1618 H1156 V299 H980" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)" stroke-dasharray="8 8"/>
-<rect x="940.0" y="1598" width="180" height="28" rx="7" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
-<text x="1030" y="1618" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">NO · NEXT CLAIM</text>
-<path d="M600 1649 V1690" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
-<rect x="570.0" y="1655" width="60" height="28" rx="7" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
-<text x="600" y="1675" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">YES</text>
-<rect x="150" y="1695" width="900" height="198" rx="17" fill="#FFF1DE" stroke="#F0C99E" stroke-width="1.6"/>
-<text x="175" y="1725" font-size="16" fill="#92410C" font-weight="700" text-anchor="start">MAINTAINER</text>
-<text x="175" y="1758" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Validate the complete replay bundle for release</text>
-<text x="175" y="1791" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Link verifier.wasm and the checked providers using one shared 4 GiB memory.</text>
-<text x="175" y="1819" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Run ./ltp test --all --release --replay &lt;bundle&gt; with LEAN_VERIFY set.</text>
-<text x="175" y="1847" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Compare full Rust outputs and Lean verdicts on the corpus and mutations.</text>
-<text x="175" y="1875" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">On failure, keep the inputs, fix the affected target and replay again.</text>
-<path d="M600 1893 V1924" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
-<rect x="150" y="1928" width="900" height="55" rx="15" fill="#142840" stroke="none" stroke-width="1.6"/>
-<text x="600" y="1964" font-size="23" fill="#FFFFFF" font-weight="700" text-anchor="middle">PASS   /   Validated verifier.wasm + its linked provider modules</text>
+<text x="80" y="150" font-size="22" fill="#354D67" font-weight="400" text-anchor="start">Claims open draft PRs. A claim expires after seven days without a commit or human comment.</text>
+<text x="80" y="182" font-size="22" fill="#354D67" font-weight="400" text-anchor="start">Use a dotted milestone for &lt;id&gt; (field-k.add) and its directory name for &lt;target&gt; (field-k).</text>
+<rect x="194" y="221" width="812" height="144" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
+<text x="219" y="251" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
+<text x="219" y="284" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Start from a clean checkout of current main</text>
+<text x="219" y="317" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Wait for its Milestone replay. Choose work without an active claim.</text>
+<text x="219" y="345" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Use the scope list for contracts or the proof list for implementations.</text>
+<path d="M600 365 V389 H330 V441" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<path d="M600 389 H870 V441" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<rect x="165.0" y="400" width="330" height="28" rx="7" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
+<text x="330" y="420" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">PREREQUISITE SCOPES REGISTERED</text>
+<rect x="645.0" y="400" width="450" height="28" rx="7" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
+<text x="870" y="420" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">CONTRACT REGISTERED · PREREQUISITES PROVED</text>
+<rect x="80" y="445" width="500" height="261" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
+<text x="105" y="475" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
+<text x="105" y="508" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Find and claim a scope</text>
+<text x="105" y="541" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp next --scope --all</text>
+<text x="105" y="569" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp claim &lt;id&gt; --scope</text>
+<text x="105" y="597" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Define the ABI, contract and registry.</text>
+<text x="105" y="625" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Supply the upstream adapter and fixtures.</text>
+<text x="105" y="653" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Refresh catalogue.json and run both checks.</text>
+<text x="105" y="681" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp scopes &amp;&amp; ./ltp test &lt;target&gt;</text>
+<rect x="620" y="445" width="500" height="261" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
+<text x="645" y="475" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
+<text x="645" y="508" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Find and claim a proof</text>
+<text x="645" y="541" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp next --all</text>
+<text x="645" y="569" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp claim &lt;id&gt;</text>
+<text x="645" y="597" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Write the WAT and the Rocq proof.</text>
+<text x="645" y="625" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Keep the reviewed scope and fixtures fixed.</text>
+<text x="645" y="653" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp test &lt;id&gt; &amp;&amp; ./ltp check &lt;target&gt;</text>
+<text x="645" y="681" font-size="18" fill="#164FC1" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp accept &lt;id&gt;</text>
+<path d="M330 706 V726 H600 V747" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<path d="M870 706 V726 H600" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round" />
+<rect x="212" y="751" width="776" height="120" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
+<text x="237" y="781" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
+<text x="237" y="814" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Submit the draft for review</text>
+<text x="237" y="847" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Commit changes, record evidence and credit, then run ./ltp submit.</text>
+<path d="M600 871 V902" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<rect x="212" y="906" width="776" height="202" rx="17" fill="#E1F6F0" stroke="#95D6C6" stroke-width="1.6"/>
+<text x="237" y="936" font-size="16" fill="#006856" font-weight="700" text-anchor="start">CI</text>
+<text x="237" y="969" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Check the PR and replay proofs against exact bytes</text>
+<text x="237" y="1002" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Compile scopes and check prerequisites, theorem types and assumptions.</text>
+<text x="237" y="1030" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Compare replayed Wasm with pinned leanVM Rust. For scopes</text>
+<text x="237" y="1058" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">without an implementation, run only the reference tests.</text>
+<text x="237" y="1086" font-size="18" fill="#006856" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp test --all --ci --replay &lt;bundle&gt;</text>
+<path d="M600 1108 V1139" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<rect x="212" y="1143" width="776" height="146" rx="17" fill="#F1ECFF" stroke="#CEBCF0" stroke-width="1.6"/>
+<text x="237" y="1173" font-size="16" fill="#6737AB" font-weight="700" text-anchor="start">REVIEWER</text>
+<text x="237" y="1206" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Independently review the guarantee</text>
+<text x="237" y="1239" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Check upstream semantics, reachable cases and counterexamples.</text>
+<text x="237" y="1267" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Review linking, memory effects and termination.</text>
+<path d="M212 992 H132 V811 H208" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)" stroke-dasharray="8 8"/>
+<path d="M212 1213 H132 V992" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  stroke-dasharray="8 8"/>
+<rect x="67" y="1033" width="130" height="88" rx="4" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
+<text x="132" y="1056" font-size="18" fill="#354D67" font-weight="700" text-anchor="middle">Fix and</text>
+<text x="132" y="1079" font-size="18" fill="#354D67" font-weight="700" text-anchor="middle">rerun</text>
+<text x="132" y="1102" font-size="18" fill="#354D67" font-weight="700" text-anchor="middle">checks</text>
+<path d="M600 1289 V1320" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<rect x="212" y="1324" width="776" height="120" rx="17" fill="#FFF1DE" stroke="#F0C99E" stroke-width="1.6"/>
+<text x="237" y="1354" font-size="16" fill="#92410C" font-weight="700" text-anchor="start">MAINTAINER</text>
+<text x="237" y="1387" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Merge the approved revision</text>
+<text x="237" y="1420" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Confirm the checks passed on the reviewed commit.</text>
+<path d="M600 1444 V1475" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<rect x="212" y="1479" width="776" height="146" rx="17" fill="#E1F6F0" stroke="#95D6C6" stroke-width="1.6"/>
+<text x="237" y="1509" font-size="16" fill="#006856" font-weight="700" text-anchor="start">CI</text>
+<text x="237" y="1542" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Replay on main and publish the checked IDs</text>
+<text x="237" y="1575" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Credit only proofs in the successful report for this revision.</text>
+<text x="237" y="1603" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Registering a scope unlocks work and earns no proof credit.</text>
+<path d="M600 1625 V1654" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<rect x="310" y="1658" width="580" height="63" rx="31" fill="#FFFFFF" stroke="#8092AA" stroke-width="1.6"/>
+<text x="600" y="1698" font-size="23" fill="#142840" font-weight="700" text-anchor="middle">Every milestone proved on this revision?</text>
+<path d="M890 1690 H1156 V292 H1010" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)" stroke-dasharray="8 8"/>
+<rect x="940.0" y="1670" width="180" height="28" rx="7" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
+<text x="1030" y="1690" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">NO · NEXT CLAIM</text>
+<path d="M600 1721 V1770" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<rect x="570.0" y="1731" width="60" height="28" rx="7" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
+<text x="600" y="1751" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">YES</text>
+<rect x="170" y="1774" width="872" height="266" rx="17" fill="#FFF1DE" stroke="#F0C99E" stroke-width="1.6"/>
+<text x="195" y="1804" font-size="16" fill="#92410C" font-weight="700" text-anchor="start">MAINTAINER</text>
+<text x="195" y="1837" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Validate the exact release bundle</text>
+<text x="195" y="1870" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Download proof-replay-bundle from the successful main run at HEAD.</text>
+<text x="195" y="1898" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Set LEAN_VERIFY to the pinned leanvm-verify executable.</text>
+<text x="195" y="1926" font-size="18" fill="#92410C" font-weight="400" text-anchor="start" font-family="Menlo, Consolas, monospace">./ltp test --all --release --replay &lt;bundle&gt;</text>
+<text x="195" y="1954" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">The harness verifies hashes and links providers with shared 4 GiB memory.</text>
+<text x="195" y="1982" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Compare full Rust outputs and Lean verdicts on the corpus and mutations.</text>
+<text x="195" y="2010" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Preserve failing inputs for a corrective PR.</text>
+<path d="M170 1904 H36 V811 H132" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  stroke-dasharray="8 8"/>
+<path d="M212 1550 H36" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  stroke-dasharray="8 8"/>
+<rect x="15" y="1612" width="176" height="88" rx="4" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
+<text x="99" y="1635" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">FAIL</text>
+<text x="99" y="1658" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">Fix in a new PR</text>
+<text x="99" y="1681" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">and replay</text>
+<path d="M606 2040 V2105" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<rect x="516.0" y="2055" width="180" height="28" rx="7" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
+<text x="606" y="2075" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">ALL CHECKS PASS</text>
+<rect x="126" y="2109" width="960" height="84" rx="18" fill="#142840" stroke="none" stroke-width="1.6"/>
+<text x="606" y="2161" font-size="27" fill="#FFFFFF" font-weight="700" text-anchor="middle">Validated verifier.wasm + its linked provider modules</text>
 </g></svg>
