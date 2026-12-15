@@ -73,7 +73,7 @@ jobs:
           docker run --rm --network none --cap-drop ALL -v "$PWD/targets/field-k:/input:ro" \
             pqai-verifier wasm-tools parse /input/k.wat > "$RUNNER_TEMP/k.wasm"
           args=()
-          if [[ "$OBLIGATION" == field-k.mul ]]; then args+=(--mul); fi
+          if [[ -n "$OBLIGATION" ]]; then args+=("--require=$OBLIGATION"); fi
           node tests/field-k.mjs "$RUNNER_TEMP/k.wasm" "${args[@]}"
       - name: Replay the target proof
         if: steps.submission.outputs.kind == 'proof'

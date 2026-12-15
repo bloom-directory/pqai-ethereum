@@ -402,6 +402,16 @@ class FakeToolchainTests(unittest.TestCase):
         os.environ.update({**self.environment, "FAKE_THEOREMS": theorems, "FAKE_WRONG": wrong})
         return accept["check_target"](self.config, "sample", self.tree, self.tree, None, False, ALLOWLIST)
 
+    def test_missing_provider_does_not_block_independent_proof_or_earn_credit(self):
+        target = self.config["targets"]["sample"]
+        target["milestones"][0]["artifacts"] = ["sample_bytes"]
+        target["artifacts"].insert(0, dict(name="extra", wat="targets/other/extra.wat"))
+        report = self.check("first_accepted")
+        self.assertEqual(report["proved"], ["sample.first"])
+        self.assertEqual(report["staged"], target["artifacts"][1:])
+        with self.assertRaisesRegex(Rejected, "sample.second lacks targets/other/extra.wat"):
+            self.check("first_accepted,second_accepted")
+
     def test_every_milestone_proved_accepts_the_target(self):
         report = self.check("first_accepted,second_accepted")
         self.assertEqual(report["proved"], ["sample.first", "sample.second"])

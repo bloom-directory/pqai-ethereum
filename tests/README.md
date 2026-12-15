@@ -14,7 +14,7 @@ git -C "$vm" checkout -q --detach FETCH_HEAD
 node tests/vectors.mjs "$vm" "$work/cases"
 ```
 
-CI runs the Rust reference command above. Set `LEAN_VERIFY` to the pinned `leanvm-verify` executable to compare Lean verdicts. For broader coverage run the exporter with `--corpus` and a fresh directory. Keep generated files outside the repo.
+The reference workflow runs the Rust comparison. Recheck proofs also runs `bash tests/execution.sh --replay <bundle-directory>` on PRs and main as soon as the replayed verifier exports `verify_execution`. It checks the revision, digests and imported providers against their own replays. A proved `verifier.execution` requires the export and bindings for every loaded module. A mismatch blocks the check and publication of proof credit. Before the export exists, the candidate step is skipped. Set `LEAN_VERIFY` to the pinned `leanvm-verify` executable to compare Lean verdicts. For broader coverage run the exporter with `--corpus` and a fresh directory. Keep generated files outside the repo.
 
 Supply a module exporting `verify_execution` to test Wasm. Append one `target-id=path.wasm` argument per imported provider, including transitive imports. Omit those arguments for a self-contained verifier.
 
@@ -39,3 +39,9 @@ The entry point `verify_execution` takes five pairs in order for program, public
 - Byte 0 precedes log memory, table rows (vector of u64), log inverse rate, bytecode point (vector of E), Keccak scalar start and exclusive end, scalars (vector of E) and openings (vector of path vectors). Each path contains the u64 leaf index, leaf words (vector of u64) and siblings (vector of 32-byte digests).
 
 A matching run is compatibility evidence. Proof acceptance still requires the registered Rocq theorem for the assembled bytes.
+
+## Composition regression
+
+Run `python3 -B tests/composition/run.py` inside the pinned checker with the repository checked out and the opam environment active. The test creates a temporary registry. It first proves a consumer export with an absent provider. It then replays the provider, adds an import and a second export to the consumer and checks both consumer theorems on the changed bytes.
+
+The Rocq statements check the parsed module shapes and a WasmCert execution returning 7 in a concrete linked store with the same memory address in both instances. They exercise proof reuse and reachability. Production contracts must additionally cover every permitted linking and every execution, including termination and memory effects.

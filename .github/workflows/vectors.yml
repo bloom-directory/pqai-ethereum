@@ -2,7 +2,7 @@ name: Execution vectors
 on:
   workflow_dispatch:
   pull_request:
-    paths: [".github/workflows/vectors.yml", "tests/vectors.mjs", "tests/oracle.rs", "catalogue.json"]
+    paths: [".github/workflows/vectors.yml", "tests/vectors.mjs", "tests/replay.mjs", "tests/execution.sh", "tests/oracle.rs", "catalogue.json"]
 
 permissions:
   contents: read
@@ -16,12 +16,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Generate and check upstream fixtures
-        run: |
-          vm="$RUNNER_TEMP/leanVM"
-          cases="$RUNNER_TEMP/cases"
-          git init -q "$vm"
-          git -C "$vm" fetch --depth=1 https://github.com/leanEthereum/leanVM.git "$(jq -er .upstream.commit catalogue.json)"
-          git -C "$vm" checkout -q --detach FETCH_HEAD
-          python3 .github/scripts/catalogue.py --upstream "$vm"
-          "$vm/formal/lean_vm/scripts/export-verifier-fixtures-rust.sh" "$cases"
-          node tests/vectors.mjs "$vm" "$cases"
+        run: bash tests/execution.sh

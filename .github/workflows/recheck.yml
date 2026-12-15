@@ -69,6 +69,11 @@ jobs:
           git archive HEAD .github | docker run --rm -i --network none --cap-drop ALL pqai-verifier \
             sh -ec 'cd "$(mktemp -d)"; tar -xf -
               opam exec -- python3 -B -m unittest discover -s .github/scripts -p test_accept.py -k ReplayTests.test_valid -k ReplayTests.test_cheating'
+      - name: Replay independent and linked synthetic proofs
+        run: |
+          git archive HEAD .github proof verify tests/composition | docker run --rm -i --network none --cap-drop ALL pqai-verifier \
+            sh -ec 'cd "$(mktemp -d)"; tar -xf -
+              opam exec -- python3 -B tests/composition/run.py'
       - name: Check Wasm linking and 4 GiB memory boundary
         run: LTP_IMAGE=pqai-verifier node --test tests/abi.test.mjs
       - name: Replay targets with implementation or proof inputs
@@ -102,16 +107,28 @@ jobs:
             git archive HEAD^1 | tar -xf - -C "$base"
             args+=(--preserve-from "$base")
           fi
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            args+=(--replay-bundle "$RUNNER_TEMP/proof-replay-bundle")
-          fi
+          args+=(--replay-bundle "$RUNNER_TEMP/proof-replay-bundle")
           python3 .github/scripts/accept.py "${args[@]}"
+          candidate=$(node tests/replay.mjs "$RUNNER_TEMP/proof-replay-bundle")
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
             report=$(jq -c '{revision, proved: [.targets[].milestones[] | select(.status == "proved") | .id]}' \
               "$RUNNER_TEMP/proof-replay-bundle/manifest.json")
             echo "has_proofs=$(jq '.proved | length > 0' <<< "$report")" >> "$GITHUB_OUTPUT"
             printf 'milestones=%s\n' "$report" >> "$GITHUB_OUTPUT"
           fi
+      - name: Exercise all proved Field K exports on the replayed bytes
+        run: |
+          bundle="$RUNNER_TEMP/proof-replay-bundle"
+          mapfile -t required < <(jq -r '.targets["field-k"].milestones[]? | select(.status == "proved") | "--require=" + .id' "$bundle/manifest.json")
+          if (( ${#required[@]} )); then
+            file=$(jq -er '.targets["field-k"].artifacts[] | select(.source == "targets/field-k/k.wat") | .file' "$bundle/manifest.json")
+            node tests/field-k.mjs "$bundle/$file" "${required[@]}"
+          fi
+      - name: Compare the replayed verifier and providers with pinned Rust
+        if: steps.contracts.outputs.candidate == 'true'
+        timeout-minutes: 20
+        run: bash tests/execution.sh --replay "$RUNNER_TEMP/proof-replay-bundle"
       - name: Upload checked proof artifacts
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
