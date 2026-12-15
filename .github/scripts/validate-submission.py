@@ -60,7 +60,7 @@ def validate_milestone_statements(folder):
 def validate_proof_changes(folder, changes):
     # The acceptance check reads these from the base branch, so a proof
     # can't change what it's checked against.
-    for protected in ("Contract.v", "milestones.json", "verify.conf"):
+    for protected in ("Contract.v", "milestones.json", "verify.conf", "fixtures.json"):
         if str(folder / protected) in changes:
             sys.exit(f"A proof submission must not change {folder}/{protected}. Use a scope submission.")
 

@@ -1,11 +1,11 @@
 PQAI Ethereum · Stream A
 
 Run ./ltp next in the repository root. Read the suggested SPEC.md,
-Contract.v, milestones.json and verify.conf. Start with field-k.add.
+Contract.v, milestones.json and verify.conf. Choose an open milestone.
 For contract proposals use ./ltp next --scope and read catalogue.json.
 Follow CONTRIBUTING.md for scope work. The steps below are for proofs.
 
-Preview with ./ltp claim field-k.add --dry-run.
+For field-k.add, preview with ./ltp claim field-k.add --dry-run.
 When ready, run ./ltp claim field-k.add once.
 With no origin this creates the local branch claim/field-k.add from main.
 With an origin it pushes a branch and opens a GitHub draft PR.

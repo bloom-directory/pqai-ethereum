@@ -8,6 +8,16 @@
       "theorem": "add_accepted",
       "requires": [],
       "recommended": true
+    },
+    {
+      "id": "field-k.mul",
+      "title": "Multiply two elements of K",
+      "summary": "Return the reduced carry-less product for all i64 pairs and preserve the caller, host and store.",
+      "statement": "mul",
+      "theorem": "mul_accepted",
+      "requires": [
+        "field-k.add"
+      ]
     }
   ]
 }
