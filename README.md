@@ -1,10 +1,10 @@
 # PQAI Ethereum
 
-Stream A of the [leanVM proposal](https://gist.github.com/GavinPacini/d603a00bf26de86ece44a71fa8b6e3c0) builds an independent WebAssembly execution-proof verifier. Each proof must describe the bytes assembled from the submitted WAT. Rocq and WasmCert provide the semantics and proof checker.
+PQAI Ethereum builds an independent WebAssembly verifier for leanVM execution proofs. Rocq and WasmCert check claims about the exact bytes assembled from WAT. The [verifier test interface](tests/README.md) defines how to compare candidates with upstream.
 
 ## First claim
 
-[**field-k.add**](targets/field-k/SPEC.md) asks for one pure Wasm export and a proof that every call terminates with the right 64-bit sum. Its contract is registered. The implementation and proof are open.
+[**field-k.add**](targets/field-k/SPEC.md) asks for one pure Wasm export and a proof that every call terminates with the right 64-bit sum. It unlocks `field-k.mul` in the same module.
 
 ```sh
 ./ltp next

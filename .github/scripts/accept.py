@@ -125,6 +125,15 @@ def read_target(path):
     return parse_target(regular_file(path).read_text(), path)
 
 
+def bound_artifacts(target, entry):
+    available = {item["name"]: item for item in target["artifacts"]}
+    names = entry.get("artifacts", list(available))
+    if (not isinstance(names, list) or not names or
+            not all(isinstance(n, str) and n in available for n in names) or len(set(names)) != len(names)):
+        raise Rejected(f"{entry['id']}: invalid artifact list")
+    return [available[n] for n in names]
+
+
 def load_config(trusted):
     path = trusted / ".github" / "verify.conf"
     config = parse_toolchain(regular_file(path).read_text(), path)
@@ -136,12 +145,19 @@ def load_config(trusted):
         target = read_target(path)
         target["milestones"] = load_milestones(trusted, name)
         config["targets"][name] = target
-    known = {entry["id"] for target in config["targets"].values() for entry in target["milestones"]}
+    known = {entry["id"]: bound_artifacts(target, entry)
+             for target in config["targets"].values() for entry in target["milestones"]}
     for name, target in config["targets"].items():
         for entry in target["milestones"]:
+            bound = known[entry["id"]]
+            if not any(Path(item["wat"]).is_relative_to(Path("targets") / name) for item in bound):
+                raise Rejected(f"{entry['id']}: bind an artifact of this target")
             for required in entry["requires"]:
                 if required not in known or required == entry["id"]:
                     raise Rejected(f"{name}/milestones.json: {entry['id']} requires unknown milestone {required}")
+                for artifact in known[required]:
+                    if artifact not in bound:
+                        raise Rejected(f"{entry['id']}: include {artifact['wat']} as {artifact['name']} for {required}")
     return config
 
 
@@ -257,8 +273,8 @@ def proof_sources(submission, target):
     return sources
 
 
-def artifact_arguments(config, target):
-    return " ".join(f"{config['namespace']}.ArtifactBytes.{item['name']}" for item in target["artifacts"])
+def artifact_arguments(config, target, entry):
+    return " ".join(f"{config['namespace']}.ArtifactBytes.{item['name']}" for item in bound_artifacts(target, entry))
 
 
 def scope_only(tree, name, target):
@@ -277,7 +293,13 @@ def headline_file(target):
     names = [f"b{index}" for index in range(len(target["artifacts"]))]
     binders = " ".join(f"({name} : list Byte.byte)" for name in names)
     applied = " ".join(names)
-    conjunction = " /\\ ".join(f"{milestone_statement(target, entry)} {applied}" for entry in target["milestones"])
+    variables = {item["name"]: var for item, var in zip(target["artifacts"], names)}
+
+    def term(entry):
+        args = " ".join(variables[item["name"]] for item in bound_artifacts(target, entry))
+        return f"{milestone_statement(target, entry)} {args}"
+
+    conjunction = " /\\ ".join(term(entry) for entry in target["milestones"])
     return f"""From Stdlib Require Import List Strings.Byte.
 From Specs Require {contracts}.
 
@@ -298,7 +320,7 @@ def accept_file(config, target, entry):
     namespace = config["namespace"]
     contracts = " ".join(item["module"] for item in target["contracts"])
     theorem = f"{namespace}.{target['proof']}.{entry['theorem']}"
-    statement = f"{milestone_statement(target, entry)} {artifact_arguments(config, target)}"
+    statement = f"{milestone_statement(target, entry)} {artifact_arguments(config, target, entry)}"
     return f"""From Specs Require {contracts}.
 From {namespace} Require ArtifactBytes {target['proof']}.
 
@@ -399,9 +421,7 @@ def prepare(work, config, name, trusted, submission, capture_wasm=False, *, scop
     (work / "trusted" / "Headline.v").write_text(headline_file(target))
     (work / "run.sh").write_text(driver(config, target, capture_wasm, scope=scope))
     if scope:
-        for item in target["artifacts"]:
-            if not Path(item["wat"]).is_relative_to(Path("targets") / name):
-                regular_file(trusted / item["wat"])
+        # An upstream contract can be registered before its first artifact exists.
         return
     sources = proof_sources(submission, target)
     if f"{target['proof']}.v" not in sources:
@@ -566,6 +586,26 @@ def check_required(report, required, *, claim=False):
         raise Rejected("Not proved: " + ", ".join(missing), report)
 
 
+def check_dependencies(config, reports):
+    proved = {key for report in reports.values() for key in report["proved"]}
+    for name in reports:
+        for entry in config["targets"][name]["milestones"]:
+            if entry["id"] in proved:
+                missing = set(entry["requires"]) - proved
+                if missing:
+                    raise Rejected(f"{entry['id']} lacks proved prerequisites: {sorted(missing)}")
+
+
+def preserve_proofs(base, reports, image, any_wasm_tools):
+    previous = load_config(base)
+    allowlist = load_allowlist(base)
+    for name, target in previous["targets"].items():
+        if scope_only(base, name, target):
+            continue
+        prior = check_target(previous, name, base, base, image, any_wasm_tools, allowlist)
+        check_required(reports.get(name, {"proved": []}), prior["proved"])
+
+
 def bundle_target(target, report):
     names = [item["name"] for item in target["artifacts"]]
     if (not names or len(set(names)) != len(names)
@@ -604,6 +644,7 @@ def write_bundle(destination, revision, image_id, config, reports):
                  "theorem": f"{config['namespace']}.{target['proof']}.{entry['theorem']}",
                  "status": "proved" if entry["id"] in report["proved"] else "open",
                  "assumptions": report["milestones"][entry["id"]].get("axioms", []),
+                 "artifacts": [a["name"] for a in bound_artifacts(target, entry)],
                  "requires": entry["requires"]}
                 for entry in target["milestones"]
             ],
@@ -657,6 +698,7 @@ def main(argv=None):
     parser.add_argument("--image", help="replay image; without it, run with local tools")
     parser.add_argument("--any-wasm-tools", action="store_true",
                         help="accept any wasm-tools version, for local tests")
+    parser.add_argument("--preserve-from", type=Path, help="require all previously proved IDs on --all")
     parser.add_argument("--replay-bundle", type=Path,
                         help="export checked Wasm and a manifest to a new directory")
     parser.add_argument("--require", choices=["checked", "claim"], default="checked",
@@ -665,6 +707,8 @@ def main(argv=None):
                         "when supplied, and every milestone the trusted tree proves")
     parser.add_argument("--obligation", default="", help="the milestone a proof pull request claims")
     args = parser.parse_args(argv)
+    if args.preserve_from and not args.all:
+        parser.error("--preserve-from requires --all")
     if args.require == "claim" and args.all:
         parser.error("--require claim checks one --target")
 
@@ -713,7 +757,7 @@ def main(argv=None):
             check_required(report, required, claim=args.require == "claim")
             if args.replay_bundle:
                 report["checked_wasm"] = {} if report["scope_only"] else bundle_target(target, report)
-                reports[name] = report
+            reports[name] = report
         except Rejected as error:
             report = error.args[1] if len(error.args) > 1 else None
             print(f"::error::{name}: {error.args[0]}")
@@ -728,6 +772,27 @@ def main(argv=None):
             print(f"::notice::{name}: {identifier} is open")
         print(f"{name}: {len(report['proved'])}/{len(target['milestones'])} milestones proved")
         write_summary(summary(name, target, report))
+    if not status:
+        try:
+            # A single-target check also needs proof evidence from its providers.
+            pending = list(reports)
+            while pending:
+                name = pending.pop()
+                for entry in config["targets"][name]["milestones"]:
+                    if entry["id"] not in reports[name]["proved"]:
+                        continue
+                    for required in entry["requires"]:
+                        provider = required.split(".")[0]
+                        if provider not in reports:
+                            reports[provider] = check_target(config, provider, trusted, submission,
+                                                             image, args.any_wasm_tools, allowlist)
+                            pending.append(provider)
+            check_dependencies(config, reports)
+            if args.preserve_from:
+                preserve_proofs(args.preserve_from.resolve(), reports, image, args.any_wasm_tools)
+        except Rejected as error:
+            print(f"::error::{error.args[0]}")
+            return 1
     if args.replay_bundle and not status:
         write_bundle(args.replay_bundle, revision, image, config, reports)
     return status

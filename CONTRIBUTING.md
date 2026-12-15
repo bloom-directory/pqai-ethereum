@@ -2,7 +2,7 @@
 
 ## Claim a milestone
 
-Run `./ltp next --all` and read the target files. The registry uses hyphenated target IDs (`field-k` for the proposal’s `field.k`) and dotted milestone IDs. A claim without a milestone covers the whole target.
+Run `./ltp next --all` and read the target files. The registry uses hyphenated target IDs and dotted milestone IDs. A claim without a milestone covers the whole target.
 
 With no origin, `./ltp claim field-k.add` creates a branch from local main. Branches under `claim/` reserve work across this repository’s worktrees. Keep the branch until review or handoff. Removing or renaming it releases the reservation. Local mode has no timed expiry or cross-clone synchronization and reads registered scopes without hosted proof credit. Check the replay before starting work on a previously implemented target.
 
@@ -38,8 +38,12 @@ Keep proof changes under the target directory. Preserve existing proofs. Do not 
 
 ## Scope an implementation
 
-Run `./ltp next --scope` and read the milestone in [catalogue.json](catalogue.json). Use `./ltp claim field-k.mul --scope` as a pattern for existing or new targets. A scope claim reserves the proposal. It does not certify the interface or authorize proof credit.
+Run `./ltp next --scope` and read the milestone in [catalogue.json](catalogue.json). Use `./ltp claim <milestone-id> --scope` for an available scope. A scope claim reserves the proposal. It does not certify the interface or authorize proof credit.
 
-Propose SPEC.md, Contract.v, fixtures.json, milestones.json and verify.conf under the target. Use the exact catalogue ID and ordered requires list. Give every statement its own theorem and define accepted as the ordered conjunction. Preserve previous theorem types and byte bindings. In particular, the current addition contract permits only one export. Decide how additional artifacts compose before registering multiplication.
+Propose SPEC.md, Contract.v, fixtures.json, milestones.json and verify.conf under the target. Use the exact catalogue ID and ordered requires list. Give every statement its own theorem and define accepted as the ordered conjunction. Preserve previous theorem types and byte bindings. Keep a stable module for operations that share an ABI. State each obligation over its required export so additional exports do not invalidate it.
+
+Follow [Wasm ABI v1](tests/README.md#wasm-abi-v1) for imports, memory and buffer ownership. For cross-target calls, declare the provider milestone in `requires` and include its artifact records in the consumer’s verify.conf with identical names and paths. Declare imported contracts and proof sources in dependency order. Every milestone defaults to all artifacts in registry order. If a later scope adds an artifact, pin earlier milestones to their original ordered names with `artifacts` in milestones.json. The headline takes all bytes. Each milestone must bind its own module and the bytes required by its prerequisites.
+
+Write the consumer contract to decode those bytes and resolve each import to the corresponding provider export in the same store. Prove a linking witness and cover all valid linkings. Reviewers must check this semantic connection. CI checks argument binding, prerequisite proofs and preservation of proved IDs across the tree. An implemented target needs every registered WAT file present at replay.
 
 Run `python3 .github/scripts/catalogue.py --refresh` and include catalogue.json with the scope. Only derived readiness changes are allowed in that file on a scope PR. Run `./ltp scopes` and obtain independent review. Propose new IDs, changes to planned dependencies and reference updates separately as repository maintenance. Contributions are Apache-2.0. No seed amounts have been assigned.

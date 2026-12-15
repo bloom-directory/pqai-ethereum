@@ -219,6 +219,18 @@ artifact cat_bytes targets/cat/cat.wat
                       "(Specs.CatContract.copy b0 b1 /\\ Specs.CatContract.files b0 b1)",
                       accept["headline_file"](two))
 
+    def test_adding_an_artifact_preserves_the_original_type(self):
+        first, second = self.root["milestones"]
+        first["artifacts"] = ["root_bytes"]
+        original = accept["accept_file"](self.config, self.root, first)
+        self.root["artifacts"].append({"name": "extra", "wat": "targets/root/extra.wat"})
+        self.assertEqual(accept["accept_file"](self.config, self.root, first), original)
+        self.assertIn("RootContract.io b0 /\\ Specs.RootContract.exit b0 b1",
+                      accept["headline_file"](self.root))
+        for invalid in ([], ["missing"], ["extra", "extra"]):
+            with self.assertRaises(Rejected):
+                accept["bound_artifacts"](self.root, {**second, "artifacts": invalid})
+
     def test_probe_output_is_discarded(self):
         script = accept["driver"](self.config, self.root)
         self.assertIn('rocq compile -q "$@" trusted/Has0.v >/dev/null 2>&1', script)
@@ -452,6 +464,36 @@ class FakeToolchainTests(unittest.TestCase):
             (target / "Sample.v").write_text("")
             with self.assertRaisesRegex(Rejected, "sample.wat must be a regular file"):
                 accept["check_target"](self.config, "sample", base, base, None, False, ALLOWLIST, allow_scope=True)
+
+    def test_previous_proof_cannot_disappear_on_replay(self):
+        (self.tree / ".github/assumptions-allowlist.txt").write_text("\n".join(ALLOWLIST))
+        os.environ.update({**self.environment, "FAKE_THEOREMS": "first_accepted"})
+        with self.assertRaisesRegex(Rejected, "Not proved: sample.first"):
+            accept["preserve_proofs"](self.tree, {"sample": {"proved": []}}, None, False)
+
+    def test_required_proof_must_be_present(self):
+        check = accept["check_dependencies"]
+        with self.assertRaisesRegex(Rejected, "sample.first"):
+            check(self.config, {"sample": {"proved": ["sample.second"]}})
+        check(self.config, {"sample": {"proved": ["sample.first", "sample.second"]}})
+
+    def test_cross_target_artifact_and_credit(self):
+        consumer = self.tree / "targets/consumer"
+        consumer.mkdir()
+        (consumer / "milestones.json").write_text(json.dumps({"milestones": [
+            {**milestone("consumer", "use"), "requires": ["sample.first"]}]}))
+        registry = consumer / "verify.conf"
+        registry.write_text("proof Use\nstatement Specs.Use.accepted\nsource targets/consumer\n"
+                            "contract Use targets/consumer/Contract.v\nartifact own targets/consumer/use.wat\n")
+        with self.assertRaisesRegex(Rejected, "include targets/sample/sample.wat"):
+            accept["load_config"](self.tree)
+        registry.write_text(registry.read_text() + "artifact sample_bytes targets/sample/sample.wat\n")
+        config = accept["load_config"](self.tree)
+        reports = {"consumer": {"proved": ["consumer.use"]}, "sample": {"proved": []}}
+        with self.assertRaisesRegex(Rejected, "sample.first"):
+            accept["check_dependencies"](config, reports)
+        reports["sample"]["proved"].append("sample.first")
+        accept["check_dependencies"](config, reports)
 
     def test_prepare_uses_trusted_manifest(self):
         with tempfile.TemporaryDirectory() as directory:

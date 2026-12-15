@@ -74,7 +74,7 @@ class ProofTests(unittest.TestCase):
     def test_proofs_cannot_change_what_they_are_checked_against(self):
         folder = Path("targets/root")
         validate_proof_changes(folder, ["targets/root/Root.v", "targets/root/root.wat"])
-        for name in ("Contract.v", "milestones.json", "verify.conf"):
+        for name in ("Contract.v", "milestones.json", "verify.conf", "fixtures.json"):
             with self.subTest(name=name), self.assertRaisesRegex(SystemExit, "scope submission"):
                 validate_proof_changes(folder, ["targets/root/Root.v", f"targets/root/{name}"])
 

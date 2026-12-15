@@ -5,14 +5,29 @@ import { fileURLToPath } from 'node:url'
 
 const dir = new URL('../targets/field-k/', import.meta.url)
 const wat = fileURLToPath(new URL('k.wat', dir))
-const bytes = process.argv[2] ? readFileSync(process.argv[2]) : execFileSync('wasm-tools', ['parse', wat])
+const binary = process.argv.slice(2).find(arg => arg !== '--mul')
+const bytes = binary ? readFileSync(binary) : execFileSync('wasm-tools', ['parse', wat])
 const module = new WebAssembly.Module(bytes)
 assert.deepEqual(WebAssembly.Module.imports(module), [])
-assert.deepEqual(WebAssembly.Module.exports(module), [{ name: 'k_add', kind: 'function' }])
-const { k_add } = new WebAssembly.Instance(module).exports
+for (const { name, kind } of WebAssembly.Module.exports(module)) {
+  assert(kind === 'function' && ['k_add', 'k_mul'].includes(name), 'unexpected export ' + name)
+}
+const { k_add, k_mul } = new WebAssembly.Instance(module).exports
 assert.equal(k_add.length, 2)
 
+// Reference via a full polynomial product followed by long division.
+function product(x, y) {
+  let p = 0n
+  for (; y; y >>= 1n, x <<= 1n) if (y & 1n) p ^= x
+  for (let i = 126n; i >= 64n; i--) {
+    if ((p >> i) & 1n) p ^= 0x1000000000000001bn << (i - 64n)
+  }
+  return p
+}
+
+if (k_mul || process.argv.includes('--mul')) assert.equal(k_mul?.length, 2)
 function check(x, y, expected) {
+  if (k_mul) assert.equal(BigInt.asUintN(64, k_mul(x, y)), product(x, y))
   assert.equal(BigInt.asUintN(64, k_add(x, y)), expected, x.toString(16) + ' + ' + y.toString(16))
 }
 const vectors = JSON.parse(readFileSync(new URL('fixtures.json', dir), 'utf8'))
@@ -25,4 +40,4 @@ for (let i = 0n; i < 64n; i++) {
     check(x, y, i === j ? 0n : x + y)
   }
 }
-console.log(vectors.length + ' examples and 4096 basis pairs passed')
+console.log(k_mul ? 'add + mul' : 'add', vectors.length + ' examples and 4096 basis pairs passed')

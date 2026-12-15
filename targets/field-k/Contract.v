@@ -7,15 +7,35 @@ Module I64 := Wasm_int.Int64.
    never increases the degree, so no polynomial reduction is needed. *)
 Definition sum (x y : I64.int) :=
   I64.repr (Z.lxor (I64.unsigned x) (I64.unsigned y)).
+(* Multiply in the polynomial basis. Shifting past bit 63 contributes
+   X^4 + X^3 + X + 1, the low mask 27. *)
+Definition times_x (x : Z) :=
+  Z.lxor (Z.land (Z.shiftl x 1) (2^64 - 1))
+         (if Z.testbit x 63 then 27 else 0).
+Fixpoint accumulate (bits : nat) (x y : Z) : Z :=
+  match bits with
+  | O => 0%Z
+  | S n => Z.lxor (if Z.odd y then x else 0%Z)
+                  (accumulate n (times_x x) (Z.shiftr y 1))
+  end.
+Definition product (x y : I64.int) :=
+  I64.repr (accumulate 64 (I64.unsigned x) (I64.unsigned y)).
+
+Example top_bit_reduces : times_x (2^63) = 27%Z.
+Proof. reflexivity. Qed.
+
 Definition word (x : I64.int) := VAL_num (VAL_int64 x).
 Definition signature := Tf [T_num T_i64; T_num T_i64] [T_num T_i64].
 
-Definition interface (m : module) : Prop :=
+Definition exported_as (label : string) (m : module) i :=
+  In (Build_module_export (list_byte_of_string label) (MED_func i)) (mod_exports m).
+
+Definition interface (label : string) (m : module) : Prop :=
   mod_imports m = [] /\ mod_start m = None /\
   mod_mems m = [] /\ mod_globals m = [] /\ mod_tables m = [] /\
   mod_datas m = [] /\ mod_elems m = [] /\
   exists index fn,
-    mod_exports m = [Build_module_export (list_byte_of_string "k_add") (MED_func index)] /\
+    exported_as label m index /\
     lookup_N (mod_funcs m) index = Some fn /\
     lookup_N (mod_types m) (modfunc_type fn) = Some signature.
 
@@ -23,14 +43,13 @@ Section Calls.
 Context {hfc : host_function_class} {memory : BlockUpdateMemory}
         {runtime : @host hfc memory}.
 
-Definition linked (m : module) (s : store_record) (inst : moduleinst) (a : funcaddr) :=
+Definition linked (label : string) (m : module) (s : store_record) (inst : moduleinst) (a : funcaddr) :=
   inst_types inst = mod_types m /\
   Forall2 (fun fn addr => exists ty,
     lookup_N (mod_types m) (modfunc_type fn) = Some ty /\
     lookup_N (s_funcs s) addr = Some (FC_func_native ty inst fn))
     (mod_funcs m) (inst_funcs inst) /\
-  exists i, In (Build_module_export (list_byte_of_string "k_add") (MED_func i))
-               (mod_exports m) /\ lookup_N (inst_funcs inst) i = Some a.
+  exists i, exported_as label m i /\ lookup_N (inst_funcs inst) i = Some a.
 
 Definition state := (host_state * store_record * frame * list administrative_instruction)%type.
 
@@ -41,17 +60,19 @@ Inductive finishes (goal : state) : state -> Prop :=
 | step : forall s, (exists t, reduce_tuple s t) ->
     (forall t, reduce_tuple s t -> finishes goal t) -> finishes goal s.
 
-Definition correct (m : module) : Prop :=
-  (exists s inst a, linked m s inst a) /\
-  forall s inst a, linked m s inst a ->
+Definition correct (label : string) (op : I64.int -> I64.int -> I64.int) (m : module) : Prop :=
+  (exists s inst a, linked label m s inst a) /\
+  forall s inst a, linked label m s inst a ->
   forall hs caller x y,
-    finishes (hs, s, caller, v_to_e_list [word (sum x y)])
+    finishes (hs, s, caller, v_to_e_list [word (op x y)])
              (hs, s, caller, v_to_e_list [word x; word y] ++ [AI_invoke a]).
 End Calls.
 
-Definition add (bytes : list Byte.byte) : Prop :=
-  exists m, run_parse_module bytes = Some m /\ interface m /\
+Definition implements (label : string) (op : I64.int -> I64.int -> I64.int) (bytes : list Byte.byte) : Prop :=
+  exists m, run_parse_module bytes = Some m /\ interface label m /\
     forall (hfc : host_function_class) (memory : BlockUpdateMemory)
-           (runtime : @host hfc memory), @correct hfc memory runtime m.
+           (runtime : @host hfc memory), @correct hfc memory runtime label op m.
 
-Definition accepted := add.
+Definition add := implements "k_add" sum.
+Definition mul := implements "k_mul" product.
+Definition accepted (bytes : list Byte.byte) := add bytes /\ mul bytes.
