@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from sample_tree import write_tree
 
 
 accept = runpy.run_path(str(Path(__file__).with_name("accept.py")))
@@ -267,49 +268,48 @@ artifact cat_bytes targets/cat/cat.wat
                 accept["proof_sources"](root, {"sources": ["a", "b"]})
 
 
-K_HEADER = """From Stdlib Require Import List.
+SAMPLE_HEADER = """From Stdlib Require Import List.
 From PQAI Require Import ArtifactBytes.
-From Specs Require Import FieldKContract.
+From Specs Require Import SampleContract.
 """
 
 CHEATS = {
     "weaker type": {
-        "targets/field-k/FieldK.v": K_HEADER + """From Wasm Require Import binary_format_parser.
-Theorem add_accepted : exists m, run_parse_module k_bytes = Some m.
-Proof. eexists. vm_compute. reflexivity. Qed.
+        "targets/sample/Sample.v": SAMPLE_HEADER + """Theorem size_accepted : True.
+Proof. exact I. Qed.
 """,
     },
     "axiom in a separate file": {
-        "targets/field-k/Cheat.v": K_HEADER + "Axiom cheat : FieldKContract.add k_bytes.\n",
-        "targets/field-k/FieldK.v": K_HEADER + """From PQAI Require Import Cheat.
-Theorem add_accepted : FieldKContract.add k_bytes.
+        "targets/sample/Cheat.v": SAMPLE_HEADER + "Axiom cheat : SampleContract.size sample_bytes.\n",
+        "targets/sample/Sample.v": SAMPLE_HEADER + """From PQAI Require Import Cheat.
+Theorem size_accepted : SampleContract.size sample_bytes.
 Proof. exact cheat. Qed.
 """,
     },
     "axiom named like an allowlisted one": {
-        "targets/field-k/Cheat.v": K_HEADER + """Module Classical_Prop.
-Axiom classic : FieldKContract.add k_bytes.
+        "targets/sample/Cheat.v": SAMPLE_HEADER + """Module Classical_Prop.
+Axiom classic : SampleContract.size sample_bytes.
 End Classical_Prop.
 """,
-        "targets/field-k/FieldK.v": K_HEADER + """From PQAI Require Import Cheat.
-Theorem add_accepted : FieldKContract.add k_bytes.
+        "targets/sample/Sample.v": SAMPLE_HEADER + """From PQAI Require Import Cheat.
+Theorem size_accepted : SampleContract.size sample_bytes.
 Proof. exact Classical_Prop.classic. Qed.
 """,
     },
     "milestone theorem missing": {
-        "targets/field-k/FieldK.v": K_HEADER + "Definition unrelated := 0.\n",
+        "targets/sample/Sample.v": SAMPLE_HEADER + "Definition unrelated := 0.\n",
     },
     "admitted proof": {
-        "targets/field-k/FieldK.v": K_HEADER + """Theorem add_accepted : FieldKContract.add k_bytes.
+        "targets/sample/Sample.v": SAMPLE_HEADER + """Theorem size_accepted : SampleContract.size sample_bytes.
 Proof. Admitted.
 """,
     },
     "weakened Contract.v in the submission": {
-        "targets/field-k/Contract.v": """From Stdlib Require Import List Strings.Byte.
-Definition add (k_bytes : list Byte.byte) : Prop := True.
-Definition accepted (k_bytes : list Byte.byte) : Prop := add k_bytes.
+        "targets/sample/Contract.v": """From Stdlib Require Import List Strings.Byte.
+Definition size (sample_bytes : list Byte.byte) : Prop := True.
+Definition accepted (sample_bytes : list Byte.byte) : Prop := size sample_bytes.
 """,
-        "targets/field-k/FieldK.v": K_HEADER + """Theorem add_accepted : FieldKContract.add k_bytes.
+        "targets/sample/Sample.v": SAMPLE_HEADER + """Theorem size_accepted : SampleContract.size sample_bytes.
 Proof. exact I. Qed.
 """,
     },
@@ -467,9 +467,23 @@ class FakeToolchainTests(unittest.TestCase):
 
     def test_previous_proof_cannot_disappear_on_replay(self):
         (self.tree / ".github/assumptions-allowlist.txt").write_text("\n".join(ALLOWLIST))
+        (self.tree / "catalogue.json").write_text("{}")
         os.environ.update({**self.environment, "FAKE_THEOREMS": "first_accepted"})
         with self.assertRaisesRegex(Rejected, "Not proved: sample.first"):
-            accept["preserve_proofs"](self.tree, {"sample": {"proved": []}}, None, False)
+            accept["preserve_proofs"](self.tree, self.tree, {"sample": {"proved": []}}, None, False)
+
+    def test_retirement_needs_overlap_and_preserves_history(self):
+        check = accept["check_retirements"]
+        change = {"sample.first": "sample.second"}
+        both = {"sample.first", "sample.second"}
+        successor = {"sample.second"}
+        check({}, change, both, successor)
+        check(change, change, successor, successor)
+        for args in [(change, {}, successor, successor), ({}, change, both, set()),
+                     ({}, change, {"sample.first"}, successor), ({}, change, successor, successor),
+                     ({}, {"sample.first": "other.second"}, both | {"other.second"}, {"other.second"})]:
+            with self.subTest(args=args), self.assertRaises(Rejected):
+                check(*args)
 
     def test_required_proof_must_be_present(self):
         check = accept["check_dependencies"]
@@ -538,7 +552,7 @@ class MilestoneRegistryTests(unittest.TestCase):
         for name, target in config["targets"].items():
             with self.subTest(target=name):
                 self.assertTrue(all(entry["id"].startswith(name + ".") for entry in target["milestones"]))
-        self.assertIn("field-k", config["targets"])
+        self.assertTrue(config["targets"])
 
     def test_bad_milestones_are_rejected(self):
         good = {"id": "root.io", "statement": "io", "theorem": "io_accepted", "requires": []}
@@ -571,23 +585,27 @@ class ReplayTests(unittest.TestCase):
                                                 accept["load_allowlist"](REPO), allow_scope=True)
                 self.assertTrue(report["scope_only"] or report["proved"])
 
-    def check(self, target, changes):
-        config = accept["load_config"](REPO)
+    def check(self, changes):
         with tempfile.TemporaryDirectory() as directory:
-            submission = Path(directory)
-            folder = submission / "targets" / target
-            folder.mkdir(parents=True)
-            (folder / "k.wat").write_text("(module)")
+            trusted, submission = Path(directory) / "base", Path(directory) / "submission"
+            write_tree(trusted)
+            folder = write_tree(submission)
+            (folder / "sample.wat").write_text("(module)")
             for path, text in changes.items():
                 (submission / path).write_text(text)
-            report = accept["check_target"](config, target, REPO, submission, None, True,
+            config = accept["load_config"](trusted)
+            report = accept["check_target"](config, "sample", trusted, submission, None, True,
                                             accept["load_allowlist"](REPO))
-            accept["check_required"](report, ["field-k.add"])
+            accept["check_required"](report, ["sample.size"])
+
+    def test_valid_proof_is_accepted(self):
+        self.check({"targets/sample/Sample.v": SAMPLE_HEADER +
+                    "Theorem size_accepted : SampleContract.size sample_bytes. Proof. reflexivity. Qed.\n"})
 
     def test_cheating_proofs_are_rejected(self):
         for name, changes in CHEATS.items():
             with self.subTest(cheat=name), self.assertRaises(Rejected) as caught:
-                self.check("field-k", changes)
+                self.check(changes)
             print(f"\n{name}: {caught.exception.args[0]}")
 
 

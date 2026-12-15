@@ -21,8 +21,8 @@ MESSAGE = (
     f"This draft has had no commits or comments for {DAYS} days, so its claim "
     f"has expired (label `{LABEL}`). Anyone may now claim the target, or the "
     "milestone named in its Obligation: line, with `./ltp claim`. Push a "
-    "commit or leave a comment to renew the claim. If you are stepping away, leave a handoff note saying what is "
-    "done and what remains."
+    "commit or comment to renew only if nobody has taken over. To hand off, record the "
+    "branch, SHA, progress, commands, blocker, next step and credits, then close this draft."
 )
 
 

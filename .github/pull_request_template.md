@@ -22,6 +22,12 @@ assumptions, and evidence that each advertised case can occur.
 
 Reviewers use the [review guide](https://github.com/bloom-directory/pqai-ethereum/blob/main/REVIEWING.md).
 
+For scopes, include the reference command and positive, negative and boundary results.
+For replacements, link the main revision proving both IDs and explain why the new guarantee suffices.
+
+<!-- Handing off? Give branch, SHA, progress, reproduction commands, blocker,
+next step and credits. Close the draft to release the claim. -->
+
 ## Credit
 
 For a proof, name each milestone this PR proves. Acknowledge any contributors

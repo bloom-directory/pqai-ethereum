@@ -44,7 +44,10 @@ class ObligationTests(unittest.TestCase):
 
 class ScopeTests(unittest.TestCase):
     def setUp(self):
-        self.target = Path("targets/field-k")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.target = Path(tmp.name)
+        (self.target / "verify.conf").touch()
         self.spec = str(self.target / "SPEC.md")
 
     def test_only_scope_files_are_allowed(self):

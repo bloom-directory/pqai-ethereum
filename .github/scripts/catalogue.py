@@ -52,7 +52,14 @@ def refresh(plan, registry):
         targets[name] = target["requires"] = sorted(deps - {name})
     missing = (set(registered) | {r for req in graph.values() for r in req}) - graph.keys()
     require(not missing, f"Unknown milestones: {missing}")
-    for edges in (graph, targets):
+    retired = plan.get("retired", {})
+    require(isinstance(retired, dict), "Expected a retirement map")
+    for old, successor in retired.items():
+        require(MILESTONE_ID.fullmatch(old) and old not in graph and
+                successor in (graph.keys() | retired.keys()) and
+                old.split(".")[0] == successor.split(".")[0], f"Invalid retirement: {old}")
+    history = {old: [new] for old, new in retired.items()}
+    for edges in (graph, targets, history):
         tuple(TopologicalSorter(edges).static_order())
     # Every required component must feed the final checked entry point.
     seen, todo = set(), ["verifier.execution"]
