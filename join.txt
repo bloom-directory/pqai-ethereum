@@ -1,0 +1,16 @@
+PQAI Ethereum · Stream A
+
+Run ./ltp next in the repository root. Read the suggested SPEC.md,
+Contract.v, milestones.json and verify.conf. Start with field-k.add.
+
+Preview with ./ltp claim field-k.add --dry-run.
+When ready, run ./ltp claim field-k.add once.
+With no origin this creates the local branch claim/field-k.add from main.
+With an origin it pushes a branch and opens a GitHub draft PR.
+Check CONTRIBUTING.md for reviewer expectations and lease rules.
+
+Write targets/field-k/k.wat and targets/field-k/FieldK.v.
+Keep the contract and fixtures fixed. Prove FieldKContract.add k_bytes.
+Run node tests/field-k.mjs, ./ltp check field-k and ./ltp accept field-k.add.
+Commit your work with replay results and assumptions in the handoff.
+Keep local work local. Only use ./ltp submit for an authorized hosted PR.

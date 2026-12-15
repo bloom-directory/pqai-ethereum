@@ -1,0 +1,13 @@
+{
+  "milestones": [
+    {
+      "id": "field-k.add",
+      "title": "Add two elements of K",
+      "summary": "Every invocation of k_add returns the coefficient-wise sum and preserves the caller, host and store.",
+      "statement": "add",
+      "theorem": "add_accepted",
+      "requires": [],
+      "recommended": true
+    }
+  ]
+}

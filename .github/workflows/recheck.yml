@@ -1,0 +1,185 @@
+name: Recheck proofs
+
+# Checks every registered scope and replays its proof when present. Runs on main to catch regressions
+# and to refresh the toolchain cache that pull request checks read from.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: [".github/**", "targets/**/Contract.v", "targets/**/milestones.json", "targets/**/verify.conf", "ltp", "verify"]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recheck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    name: Recheck proofs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      milestones: ${{ steps.contracts.outputs.milestones }}
+      workspace: ${{ steps.workspace-artifact.outcome }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Test the submission validator
+        run: python3 -B -m unittest discover -s .github/scripts
+      - name: Pull checker image
+        id: image
+        shell: bash
+        run: |
+          image=ghcr.io/bloom-directory/pqai-ethereum-checker:$(sh ltp image-tag)
+          if docker pull "$image"; then
+            docker tag "$image" pqai-verifier
+            echo "pulled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Could not pull $image. Building the checker image instead."
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.image.outputs.pulled != 'true'
+      - name: Build replay environment
+        if: steps.image.outputs.pulled != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .github/proof-toolchain
+          tags: pqai-verifier
+          load: true
+          cache-from: type=gha,scope=proof-toolchain
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=proof-toolchain,mode=max' || '' }}
+      - name: Replay targets with implementation or proof inputs
+        shell: bash
+        run: |
+          set -o pipefail
+          status=0
+          targets=$(python3 .github/scripts/accept.py --trusted . --submission . --list-replayable)
+          while IFS= read -r target; do
+            [ -n "$target" ] || continue
+            echo "::group::./verify $target"
+            if git archive HEAD | docker run --rm -i --network none --cap-drop ALL \
+                --security-opt no-new-privileges pqai-verifier \
+                sh -ec 'work=$(mktemp -d); tar -xf - -C "$work"; cd "$work"; exec opam exec -- ./verify "$1"' \
+                sh "$target"; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error::./verify $target failed"
+              status=1
+            fi
+          done <<< "$targets"
+          exit "$status"
+      - name: Check every scope and proof against its contract
+        id: contracts
+        shell: bash
+        run: |
+          args=(--trusted . --submission . --all --image pqai-verifier)
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            args+=(--replay-bundle "$RUNNER_TEMP/proof-replay-bundle")
+          fi
+          python3 .github/scripts/accept.py "${args[@]}"
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            report=$(jq -c '{revision, proved: [.targets[].milestones[] | select(.status == "proved") | .id]}' \
+              "$RUNNER_TEMP/proof-replay-bundle/manifest.json")
+            echo "has_proofs=$(jq '.proved | length > 0' <<< "$report")" >> "$GITHUB_OUTPUT"
+            printf 'milestones=%s\n' "$report" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload checked proof artifacts
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: proof-replay-bundle
+          path: ${{ runner.temp }}/proof-replay-bundle/
+          if-no-files-found: error
+
+      - name: Package the Rocq workspace from the checked replay
+        id: workspace
+        if: github.ref == 'refs/heads/main' && steps.contracts.outputs.has_proofs == 'true'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/rocq-workspace"
+          mkdir -p "$directory"
+          python3 .github/scripts/package_rocq_workspace.py . \
+            "$RUNNER_TEMP/proof-replay-bundle" "$directory/workspace.zip" \
+            "$directory/workspace.json" --image pqai-verifier
+
+      - name: Upload the Rocq workspace for publishing
+        id: workspace-artifact
+        if: github.ref == 'refs/heads/main' && steps.workspace.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rocq-workspace
+          path: ${{ runner.temp }}/rocq-workspace/
+          if-no-files-found: error
+
+
+  publish-milestones:
+    name: Publish milestone replay
+    if: github.ref == 'refs/heads/main'
+    needs: replay
+    runs-on: ubuntu-24.04
+    permissions:
+      checks: write
+    steps:
+      - name: Publish the checked milestone IDs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ needs.replay.outputs.milestones }}
+        shell: bash
+        run: |
+          jq -en --arg sha "$GITHUB_SHA" --arg report "$REPORT" \
+            --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" '
+            ($report | fromjson) as $parsed |
+            if $parsed.revision != $sha or ($parsed.proved | type) != "array" then
+              error("Milestone report does not match the checked revision")
+            else {
+              name: "Milestone replay", head_sha: $sha, status: "completed", conclusion: "success",
+              details_url: $run, output: {title: "Checked milestones on main", summary: $report}
+            } end' | gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input - --silent
+
+
+  publish-workspace:
+    name: Publish public Rocq workspace
+    if: github.ref == 'refs/heads/main' && needs.replay.outputs.workspace == 'success'
+    needs: [replay, publish-milestones]
+    # A release failure must not invalidate the proof replay.
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the revision-pinned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="rocq-workspace-$GITHUB_SHA"
+          directory="$RUNNER_TEMP/rocq-workspace"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name rocq-workspace --dir "$directory"
+          zip_digest=$(sha256sum "$directory/workspace.zip" | cut -d ' ' -f 1)
+          jq -e --arg sha "$GITHUB_SHA" --arg digest "$zip_digest" \
+            '.revision == $sha and .zipSha256 == $digest' "$directory/workspace.json" >/dev/null
+
+          if release=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,assets); then
+            if jq -e '.isDraft == false' <<< "$release" >/dev/null; then
+              jq -e '[.assets[].name] | contains(["workspace.zip", "workspace.json"])' <<< "$release" >/dev/null
+              exit
+            fi
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$directory/workspace.zip" "$directory/workspace.json"
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Rocq workspace ${GITHUB_SHA:0:7}" \
+              --notes "Browser workspace for the checked replay: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+              "$directory/workspace.zip" "$directory/workspace.json"
+          fi

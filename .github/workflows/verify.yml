@@ -1,0 +1,107 @@
+name: Verify contribution
+run-name: "Proof review #${{ github.event.pull_request.number }} @ ${{ github.event.pull_request.head.sha }}"
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+    paths: ["targets/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proof-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    name: Review submission
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate target and contribution type
+        id: submission
+        run: python3 .github/scripts/validate-submission.py
+      - name: Require proof replay on the base branch
+        if: steps.submission.outputs.kind == 'proof'
+        env:
+          TARGET: ${{ steps.submission.outputs.target }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -o pipefail
+          if git cat-file -e "$BASE_SHA:targets/$TARGET/verify.conf" 2>/dev/null; then
+            exit 0
+          fi
+          if git cat-file -e "$BASE_SHA:.github/targets.json" 2>/dev/null &&
+            git show "$BASE_SHA:.github/targets.json" | jq -e --arg target "$TARGET" '.targets | has($target)' >/dev/null; then
+            exit 0
+          fi
+          echo "::error::$TARGET has no proof replay on the base branch. Land its scope and replay setup first."
+          exit 1
+      - name: Pull checker image
+        id: image
+        if: steps.submission.outputs.kind == 'proof'
+        shell: bash
+        run: |
+          image=ghcr.io/bloom-directory/pqai-ethereum-checker:$(sh ltp image-tag)
+          if docker pull "$image"; then
+            docker tag "$image" pqai-verifier
+            echo "pulled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Could not pull $image. Building the checker image instead."
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.submission.outputs.kind == 'proof' && steps.image.outputs.pulled != 'true'
+      - name: Build replay environment
+        if: steps.submission.outputs.kind == 'proof' && steps.image.outputs.pulled != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .github/proof-toolchain
+          tags: pqai-verifier
+          load: true
+          cache-from: type=gha,scope=proof-toolchain
+      - name: Exercise the field K export
+        if: steps.submission.outputs.kind == 'proof' && steps.submission.outputs.target == 'field-k'
+        run: |
+          docker run --rm --network none --cap-drop ALL -v "$PWD/targets/field-k:/input:ro" \
+            pqai-verifier wasm-tools parse /input/k.wat > "$RUNNER_TEMP/k.wasm"
+          node tests/field-k.mjs "$RUNNER_TEMP/k.wasm"
+      - name: Replay the target proof
+        if: steps.submission.outputs.kind == 'proof'
+        env:
+          TARGET: ${{ steps.submission.outputs.target }}
+        shell: bash
+        run: |
+          set -o pipefail
+          git archive HEAD | docker run --rm -i --network none --cap-drop ALL \
+            --security-opt no-new-privileges pqai-verifier \
+            sh -ec 'work=$(mktemp -d); tar -xf - -C "$work"; cd "$work"; exec opam exec -- ./verify "$1"' \
+            sh "$TARGET"
+      # The acceptance check runs the base branch's checker, verify.conf,
+      # milestones.json, allowlist and Contract.v files. Only the proof
+      # sources and .wat files come from the pull request. It requires the
+      # named milestone when supplied, at least one checked milestone,
+      # and every milestone the base branch proves.
+      - name: Check the ${{ steps.submission.outputs.target }} proof against its contract
+        if: steps.submission.outputs.kind == 'proof'
+        env:
+          TARGET: ${{ steps.submission.outputs.target }}
+          OBLIGATION: ${{ steps.submission.outputs.obligation }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -o pipefail
+          trusted=$(mktemp -d)
+          git archive "$BASE_SHA" .github targets | tar -x -C "$trusted"
+          if [ ! -f "$trusted/.github/scripts/accept.py" ]; then
+            echo "::error::The base branch has no acceptance checker."
+            exit 1
+          fi
+          python3 "$trusted/.github/scripts/accept.py" --trusted "$trusted" \
+            --submission "$PWD" --target "$TARGET" --image pqai-verifier \
+            --require claim --obligation "$OBLIGATION"
