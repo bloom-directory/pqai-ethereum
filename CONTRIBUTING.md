@@ -36,4 +36,10 @@ For native replay, install the Dockerfile versions, build the listed WasmCert ta
 
 Keep proof changes under the target directory. Preserve existing proofs. Do not edit trusted inputs or fixtures to pass. Use the exact milestone theorem type and avoid the headline name in proof code. No admissions, new axioms or unreviewed assumptions. Record the commands, results, assumptions, artifact hash, timing and contributors. Commit locally for review. For hosted work, fill in the draft and use `./ltp submit` to push and request review.
 
-For a new milestone on an existing target, use `./ltp claim field-k.mul --scope` as a pattern. Propose the SPEC.md, Contract.v, fixtures.json, milestones.json and verify.conf changes separately. Give each statement a unique theorem and list prerequisite milestone IDs in requires. Define accepted as the ordered conjunction. New targets begin with a manual scope PR using the same metadata. Obtain independent review before implementing against the merged scope. Contributions are Apache-2.0. No seed amounts have been assigned.
+## Scope an implementation
+
+Run `./ltp next --scope` and read the milestone in [catalogue.json](catalogue.json). Use `./ltp claim field-k.mul --scope` as a pattern for existing or new targets. A scope claim reserves the proposal. It does not certify the interface or authorize proof credit.
+
+Propose SPEC.md, Contract.v, fixtures.json, milestones.json and verify.conf under the target. Use the exact catalogue ID and ordered requires list. Give every statement its own theorem and define accepted as the ordered conjunction. Preserve previous theorem types and byte bindings. In particular, the current addition contract permits only one export. Decide how additional artifacts compose before registering multiplication.
+
+Run `python3 .github/scripts/catalogue.py --refresh` and include catalogue.json with the scope. Only derived readiness changes are allowed in that file on a scope PR. Run `./ltp scopes` and obtain independent review. Propose new IDs, changes to planned dependencies and reference updates separately as repository maintenance. Contributions are Apache-2.0. No seed amounts have been assigned.

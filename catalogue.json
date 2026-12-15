@@ -1,0 +1,1070 @@
+{
+  "schemaVersion": 1,
+  "stream": "A",
+  "upstream": {
+    "repository": "https://github.com/leanEthereum/leanVM",
+    "branch": "main",
+    "commit": "bc52cb9742ab423a57ce3322114b0e38b413270f",
+    "url": "https://github.com/leanEthereum/leanVM/tree/bc52cb9742ab423a57ce3322114b0e38b413270f",
+    "entrypoint": "crates/verifier/src/lib.rs#verify_execution",
+    "preparation": "crates/verifier/src/bytecode.rs#Bytecode::new",
+    "lean": "formal/Statement/Verifier/Lib.lean#verifyWith"
+  },
+  "boundary": {
+    "inputs": [
+      "stacked bytecode words (u64)",
+      "public input (32 bytes)",
+      "execution proof bytes"
+    ],
+    "success": [
+      "log_memory",
+      "table_rows",
+      "log_inv_rate",
+      "bytecode_point",
+      "keccak_scalars",
+      "read.scalars",
+      "read.openings"
+    ],
+    "failure": "Reject malformed inputs and preserve the checked verifier error category. Specify resource failures separately.",
+    "excluded": {
+      "da.rs": "Data availability membership is a separate application.",
+      "lib.rs#replay_unchecked": "Skips checks. Never use for acceptance.",
+      "lib.rs#verify_keccak_batch": "Separate standalone batch entry point. The execution path uses verify_keccak.",
+      "field.rs#E::inv": "Extension inversion is available upstream but unused on the checked path.",
+      "Verifier/Lib.lean#verifyDeferred": "Deferred child verification and aggregation have separate trust boundaries."
+    }
+  },
+  "acceptance": [
+    "Agree on input bounds, memory regions, aliasing, output encoding, failures and host effects in SPEC.md and Contract.v before a proof claim.",
+    "Prove termination and the specified outcome for every execution of the assembled bytes under those bounds. Exclude traps and writes outside the contract.",
+    "Replay the exact theorem against the base registry and audit assumptions. Preserve earlier milestones.",
+    "Record positive and adversarial examples against the pinned Rust code and compare with executable Lean where the interfaces overlap."
+  ],
+  "targets": [
+    {
+      "id": "field-k",
+      "title": "Binary field K",
+      "rust": [
+        "crates/verifier/src/field.rs"
+      ],
+      "lean": [
+        "formal/Statement/FieldK.lean",
+        "formal/Statement/Field.lean"
+      ],
+      "requires": [],
+      "milestones": [
+        {
+          "id": "field-k.add",
+          "scope": "registered",
+          "requires": [],
+          "symbols": [
+            "add"
+          ],
+          "acceptance": "Return the XOR of two i64 coefficients with unchanged caller, host and store.",
+          "tests": "Run tests/field-k.mjs over boundary vectors and every ordered basis pair."
+        },
+        {
+          "id": "field-k.mul",
+          "scope": "ready",
+          "requires": [
+            "field-k.add"
+          ],
+          "symbols": [
+            "clmul",
+            "reduce",
+            "base_mul"
+          ],
+          "acceptance": "Return the carry-less product reduced modulo X^64 + X^4 + X^3 + X + 1.",
+          "tests": "Compare with polynomial long division, including X^63 times X = 0x1b."
+        },
+        {
+          "id": "field-k.square",
+          "scope": "waiting",
+          "requires": [
+            "field-k.mul"
+          ],
+          "symbols": [
+            "square",
+            "spread"
+          ],
+          "acceptance": "Return the reduced square for every K word.",
+          "tests": "Compare with self-multiplication on basis and dense inputs."
+        },
+        {
+          "id": "field-k.inv",
+          "scope": "waiting",
+          "requires": [
+            "field-k.square"
+          ],
+          "symbols": [
+            "inv"
+          ],
+          "acceptance": "Return zero on zero and the multiplicative inverse otherwise.",
+          "tests": "Check zero, one and products with inverses against the Rust chain."
+        }
+      ]
+    },
+    {
+      "id": "field-e",
+      "title": "Cubic extension E",
+      "rust": [
+        "crates/verifier/src/field.rs"
+      ],
+      "lean": [
+        "formal/Statement/Field.lean"
+      ],
+      "requires": [
+        "field-k"
+      ],
+      "milestones": [
+        {
+          "id": "field-e.codec",
+          "scope": "ready",
+          "requires": [],
+          "symbols": [
+            "E",
+            "to_bytes"
+          ],
+          "acceptance": "Round-trip three K coefficients in c0, c1, c2 order using 24 little-endian bytes.",
+          "tests": "Use asymmetric limbs and high bits to expose byte or limb reversal."
+        },
+        {
+          "id": "field-e.add",
+          "scope": "waiting",
+          "requires": [
+            "field-e.codec",
+            "field-k.add"
+          ],
+          "symbols": [
+            "add"
+          ],
+          "acceptance": "Add each corresponding limb independently.",
+          "tests": "Cancel equal triples and perturb each limb separately."
+        },
+        {
+          "id": "field-e.mul",
+          "scope": "waiting",
+          "requires": [
+            "field-e.add",
+            "field-k.mul"
+          ],
+          "symbols": [
+            "mul",
+            "Scaled"
+          ],
+          "acceptance": "Multiply modulo y^3 + y + 1, including K scaling and embedding.",
+          "tests": "Check y times y^2 and compare scaled products with direct convolution."
+        },
+        {
+          "id": "field-e.powers",
+          "scope": "waiting",
+          "requires": [
+            "field-e.mul",
+            "field-k.square"
+          ],
+          "symbols": [
+            "square",
+            "pow",
+            "powers"
+          ],
+          "acceptance": "Implement squaring, exponentiation and ordered challenge powers beginning at one.",
+          "tests": "Check exponent zero, empty sequences and repeated multiplication."
+        }
+      ]
+    },
+    {
+      "id": "keccak",
+      "title": "Keccak-f[1600] permutation",
+      "rust": [
+        "crates/verifier/src/hash.rs"
+      ],
+      "lean": [
+        "formal/Statement/Keccak.lean"
+      ],
+      "requires": [],
+      "milestones": [
+        {
+          "id": "keccak.permute",
+          "scope": "ready",
+          "requires": [],
+          "symbols": [
+            "keccak_f",
+            "KECCAK_RC",
+            "KECCAK_PI",
+            "KECCAK_RHO"
+          ],
+          "acceptance": "Perform 24 rounds on 25 64-bit lanes indexed by x + 5y. Preserve surrounding memory.",
+          "tests": "Compare zero, one-hot and asymmetric states lane by lane."
+        }
+      ]
+    },
+    {
+      "id": "hash",
+      "title": "Ethereum Keccak-256 and digest representation",
+      "rust": [
+        "crates/verifier/src/hash.rs"
+      ],
+      "lean": [
+        "formal/Statement/Keccak.lean",
+        "formal/Statement/Field.lean"
+      ],
+      "requires": [
+        "field-e",
+        "keccak"
+      ],
+      "milestones": [
+        {
+          "id": "hash.digest",
+          "scope": "waiting",
+          "requires": [
+            "keccak.permute"
+          ],
+          "symbols": [
+            "keccak_hash",
+            "xor_block"
+          ],
+          "acceptance": "Absorb at rate 136 with 0x01 and final 0x80 padding and emit the first 32 little-endian bytes.",
+          "tests": "Run Rust vectors at lengths 0, 135, 136 and 137 plus multiblock inputs."
+        },
+        {
+          "id": "hash.halves",
+          "scope": "waiting",
+          "requires": [
+            "field-e.codec"
+          ],
+          "symbols": [
+            "Digest",
+            "words",
+            "halves"
+          ],
+          "acceptance": "Interpret a digest as four little-endian words and two E values with zero top limbs.",
+          "tests": "Round-trip distinct words and a high bit in each half."
+        }
+      ]
+    },
+    {
+      "id": "protocol",
+      "title": "Protocol constants and dimension checks",
+      "rust": [
+        "crates/verifier/src/layout.rs",
+        "crates/verifier/src/whir.rs",
+        "crates/verifier/src/lib.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/Layout.lean",
+        "formal/Statement/Verifier/Whir.lean",
+        "formal/Statement/Verifier/Lib.lean"
+      ],
+      "requires": [],
+      "milestones": [
+        {
+          "id": "protocol.parameters",
+          "scope": "ready",
+          "requires": [],
+          "symbols": [
+            "TAG",
+            "BUS_BITS",
+            "N_TABLES",
+            "MAX_LOG_BYTECODE",
+            "MIN_LOG_MEMORY",
+            "MAX_LOG_MEMORY",
+            "MAX_TABLE_LOG",
+            "MIN_STACKED_LOG",
+            "MAX_STACKED_LOG",
+            "MIN_LOG_INV_RATE",
+            "MAX_LOG_INV_RATE",
+            "MAX_STACKED_CLAIMS"
+          ],
+          "acceptance": "Expose the leanvm-v1 domain tag and validate dimensions before shifts, allocation or indexing. Preserve the six-table order.",
+          "tests": "Test memory logs 1–30, stack logs 16–30, rate logs 1–4, table and bytecode logs up to 30 and each adjacent invalid bound."
+        }
+      ]
+    },
+    {
+      "id": "multilinear",
+      "title": "Polynomial evaluation and stack placement",
+      "rust": [
+        "crates/verifier/src/multilinear.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/Multilinear.lean"
+      ],
+      "requires": [
+        "field-e"
+      ],
+      "milestones": [
+        {
+          "id": "multilinear.evaluate",
+          "scope": "waiting",
+          "requires": [
+            "field-e.mul"
+          ],
+          "symbols": [
+            "eq_kernel",
+            "eq_eval",
+            "multilinear_eval",
+            "dot",
+            "poly_eval"
+          ],
+          "acceptance": "Evaluate LSB-first equality kernels, dot products, multilinears and constant-first polynomials. Reject invalid dimensions.",
+          "tests": "Compare with explicit sums on small cubes, including dimension zero and wrong lengths."
+        },
+        {
+          "id": "multilinear.weights",
+          "scope": "waiting",
+          "requires": [
+            "multilinear.evaluate",
+            "field-e.powers"
+          ],
+          "symbols": [
+            "padding_weight",
+            "index_mle"
+          ],
+          "acceptance": "Evaluate suffix indicators and generator-index weights.",
+          "tests": "Enumerate all small suffix thresholds and compare Boolean vertices."
+        },
+        {
+          "id": "multilinear.placement",
+          "scope": "waiting",
+          "requires": [
+            "multilinear.evaluate"
+          ],
+          "symbols": [
+            "log2_ceil",
+            "log2_strict",
+            "stack_offsets",
+            "stack_point",
+            "eq_above"
+          ],
+          "acceptance": "Lay out largest blocks first with index tie breaks and extend points with the correct selectors.",
+          "tests": "Check equal widths, non-power-of-two totals and disjoint placement ranges."
+        }
+      ]
+    },
+    {
+      "id": "bytecode",
+      "title": "Program validation, preparation and evaluation",
+      "rust": [
+        "crates/verifier/src/bytecode.rs",
+        "crates/verifier/src/layout.rs"
+      ],
+      "lean": [
+        "formal/Statement/LeanIsa.lean",
+        "formal/Statement/Verifier/Layout.lean",
+        "formal/Statement/Verifier/Lib.lean"
+      ],
+      "requires": [
+        "hash",
+        "multilinear",
+        "protocol"
+      ],
+      "milestones": [
+        {
+          "id": "bytecode.shape",
+          "scope": "waiting",
+          "requires": [
+            "protocol.parameters"
+          ],
+          "symbols": [
+            "is_valid_encoding_of_a_leanisa_program",
+            "keccak_flags_are_valid"
+          ],
+          "acceptance": "Accept exactly the valid 16-slot stacked instruction encodings with power-of-two instruction count and legal flags.",
+          "tests": "Compare isa::Program::stacked_bytecode with bad opcodes, DEREF combinations, flag conflicts, padding and empty input."
+        },
+        {
+          "id": "bytecode.prepare",
+          "scope": "waiting",
+          "requires": [
+            "bytecode.shape",
+            "hash.digest"
+          ],
+          "symbols": [
+            "Bytecode",
+            "new",
+            "fiat_shamir_iv"
+          ],
+          "acceptance": "Bind the prepared program to Keccak-256 of leanvm-v1 followed by every stacked word in little-endian order.",
+          "tests": "Mutate one operand and compare the IV with Bytecode::new. Reject invalid shapes before hashing."
+        },
+        {
+          "id": "bytecode.evaluate",
+          "scope": "waiting",
+          "requires": [
+            "bytecode.prepare",
+            "multilinear.evaluate"
+          ],
+          "symbols": [
+            "evaluate"
+          ],
+          "acceptance": "Evaluate the bytecode multilinear at the supplied point, including zero and repeated words.",
+          "tests": "Compare dense evaluation on both sides of the 14-coordinate block split."
+        }
+      ]
+    },
+    {
+      "id": "transcript",
+      "title": "Proof cursors and Fiat–Shamir challenges",
+      "rust": [
+        "crates/verifier/src/transcript.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/Transcript.lean"
+      ],
+      "requires": [
+        "field-e",
+        "hash",
+        "keccak"
+      ],
+      "milestones": [
+        {
+          "id": "transcript.cursor",
+          "scope": "waiting",
+          "requires": [
+            "field-e.codec"
+          ],
+          "symbols": [
+            "bytes",
+            "word",
+            "back",
+            "next",
+            "finish",
+            "Read"
+          ],
+          "acceptance": "Read scalars from the front and bounded payloads from the back without overlap. Require exact consumption.",
+          "tests": "Test every truncation of a scalar, crossing cursors and trailing bytes."
+        },
+        {
+          "id": "transcript.sponge",
+          "scope": "waiting",
+          "requires": [
+            "keccak.permute",
+            "hash.halves"
+          ],
+          "symbols": [
+            "Sponge",
+            "duplex",
+            "observe",
+            "sample"
+          ],
+          "acceptance": "Seed from the bytecode IV and public input, overwrite tagged rate lanes and reproduce challenge order.",
+          "tests": "Trace zero through five pending observations and consecutive challenges."
+        },
+        {
+          "id": "transcript.read",
+          "scope": "waiting",
+          "requires": [
+            "transcript.cursor",
+            "transcript.sponge"
+          ],
+          "symbols": [
+            "next_digest",
+            "next_scalar",
+            "next_scalars"
+          ],
+          "acceptance": "Record and observe scalar values and digest halves in proof order, with correct scalar offsets.",
+          "tests": "Interleave digest and scalar reads and compare Read and challenges after each operation."
+        },
+        {
+          "id": "transcript.grind",
+          "scope": "waiting",
+          "requires": [
+            "transcript.read"
+          ],
+          "symbols": [
+            "grind_check",
+            "absorb_nonce"
+          ],
+          "acceptance": "Check low proof-of-work bits in lane three with the nonce tag and reuse the resulting challenge exactly once.",
+          "tests": "Exercise zero bits, valid and invalid nonces and the following two samples."
+        }
+      ]
+    },
+    {
+      "id": "merkle",
+      "title": "Compressed Merkle openings",
+      "rust": [
+        "crates/verifier/src/merkle.rs",
+        "crates/verifier/src/transcript.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/Transcript.lean"
+      ],
+      "requires": [
+        "hash",
+        "transcript"
+      ],
+      "milestones": [
+        {
+          "id": "merkle.hash",
+          "scope": "waiting",
+          "requires": [
+            "hash.digest"
+          ],
+          "symbols": [
+            "hash_leaf",
+            "hash_pair"
+          ],
+          "acceptance": "Hash complete little-endian leaf images and ordered left/right digest concatenations.",
+          "tests": "Swap siblings and vary zero prefixes."
+        },
+        {
+          "id": "merkle.open",
+          "scope": "waiting",
+          "requires": [
+            "merkle.hash",
+            "transcript.cursor"
+          ],
+          "symbols": [
+            "merkle",
+            "MerklePath"
+          ],
+          "acceptance": "Consume unique rows and missing siblings from the back, verify the root and restore full paths in query order.",
+          "tests": "Test repeated and adjacent queries, omitted zero words, corrupt roots and truncated siblings."
+        }
+      ]
+    },
+    {
+      "id": "sumcheck",
+      "title": "Shared sumcheck rounds",
+      "rust": [
+        "crates/verifier/src/transcript.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/Transcript.lean"
+      ],
+      "requires": [
+        "field-e",
+        "multilinear",
+        "transcript"
+      ],
+      "milestones": [
+        {
+          "id": "sumcheck.round",
+          "scope": "waiting",
+          "requires": [
+            "transcript.read",
+            "field-e.mul"
+          ],
+          "symbols": [
+            "sumcheck_round_poly"
+          ],
+          "acceptance": "Reconstruct the omitted coefficient from the running claim in both ordinary and equality-weighted rounds.",
+          "tests": "Check both endpoint identities for equality factors zero, one and a non-base scalar."
+        },
+        {
+          "id": "sumcheck.fold",
+          "scope": "waiting",
+          "requires": [
+            "sumcheck.round",
+            "multilinear.evaluate"
+          ],
+          "symbols": [
+            "sumcheck"
+          ],
+          "acceptance": "Sample after each message and return the ordered point and updated claim.",
+          "tests": "Compare empty and multi-round traces and reject an incomplete round."
+        }
+      ]
+    },
+    {
+      "id": "layout",
+      "title": "Execution tables, constraints and placement",
+      "rust": [
+        "crates/verifier/src/layout.rs",
+        "crates/verifier/src/keccak.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/Layout.lean",
+        "formal/Statement/Verifier/Keccak.lean"
+      ],
+      "requires": [
+        "bytecode",
+        "field-e",
+        "keccak",
+        "multilinear",
+        "protocol"
+      ],
+      "milestones": [
+        {
+          "id": "layout.tables",
+          "scope": "waiting",
+          "requires": [
+            "protocol.parameters",
+            "field-e.powers"
+          ],
+          "symbols": [
+            "tables",
+            "Form",
+            "flushes_arith",
+            "flushes_set",
+            "flushes_deref",
+            "flushes_jump",
+            "flushes_keccak",
+            "jump_constraints"
+          ],
+          "acceptance": "Build constraints, bus forms and column order for XOR, MUL, SET, DEREF, JUMP and KECCAK.",
+          "tests": "Exercise every opcode and compare flushes for opposite flag settings."
+        },
+        {
+          "id": "layout.columns",
+          "scope": "waiting",
+          "requires": [
+            "layout.tables",
+            "keccak.permute"
+          ],
+          "symbols": [
+            "keccak_columns",
+            "qkeccak_slot",
+            "keccak_shape",
+            "KeccakShape"
+          ],
+          "acceptance": "Map virtual and committed Keccak columns, slot packing and depth to the execution shape.",
+          "tests": "Compare odd and even layouts, spare columns and the minimum step floor."
+        },
+        {
+          "id": "layout.build",
+          "scope": "waiting",
+          "requires": [
+            "layout.columns",
+            "bytecode.prepare",
+            "multilinear.placement"
+          ],
+          "symbols": [
+            "build_layout",
+            "table_log_heights",
+            "table_bus_blocks",
+            "column_kappas",
+            "stack"
+          ],
+          "acceptance": "Validate dimensions, round heights with floors and derive push, pull, count blocks, placements and stack lanes.",
+          "tests": "Compare floor transitions, out-of-range rows and stack totals around powers of two."
+        }
+      ]
+    },
+    {
+      "id": "bus",
+      "title": "Bus balance and table constraints",
+      "rust": [
+        "crates/verifier/src/bus.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/Bus.lean"
+      ],
+      "requires": [
+        "layout",
+        "multilinear",
+        "sumcheck"
+      ],
+      "milestones": [
+        {
+          "id": "bus.products",
+          "scope": "waiting",
+          "requires": [
+            "layout.build",
+            "sumcheck.fold"
+          ],
+          "symbols": [
+            "verify_gkr_grand_products",
+            "bus_layout"
+          ],
+          "acceptance": "Check batched push, pull and count products at each GKR layer and reject inconsistent children.",
+          "tests": "Corrupt each layer separately and compare the reported layer index."
+        },
+        {
+          "id": "bus.balance",
+          "scope": "waiting",
+          "requires": [
+            "bus.products",
+            "multilinear.weights"
+          ],
+          "symbols": [
+            "verify_bus_balance"
+          ],
+          "acceptance": "Check nonzero counts, leaf decomposition and bytecode share. Return the point, totals, forms and column claims.",
+          "tests": "Force zero counts, wrong shares and altered framework columns."
+        },
+        {
+          "id": "bus.tables",
+          "scope": "waiting",
+          "requires": [
+            "bus.balance"
+          ],
+          "symbols": [
+            "table_sumcheck",
+            "xi_form_base",
+            "n_xi_powers",
+            "xi_offsets"
+          ],
+          "acceptance": "Allocate disjoint constraint powers, check the batched terminal identity and return each table evaluation.",
+          "tests": "Vary table heights and perturb one constraint or form evaluation."
+        }
+      ]
+    },
+    {
+      "id": "keccak-gkr",
+      "title": "Keccak computation checks",
+      "rust": [
+        "crates/verifier/src/keccak.rs",
+        "crates/verifier/src/lib.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/Keccak.lean",
+        "formal/Statement/Verifier/Lib.lean"
+      ],
+      "requires": [
+        "layout",
+        "multilinear",
+        "sumcheck",
+        "transcript"
+      ],
+      "milestones": [
+        {
+          "id": "keccak-gkr.claims",
+          "scope": "waiting",
+          "requires": [
+            "layout.columns",
+            "multilinear.evaluate",
+            "transcript.read"
+          ],
+          "symbols": [
+            "keccak_claims",
+            "output_weights",
+            "input_weights",
+            "input_slice_weights"
+          ],
+          "acceptance": "Reduce word claims to weighted bit claims using the pinned window and slot order.",
+          "tests": "Compare a single active bit per lane and placed-write windows with the upstream model."
+        },
+        {
+          "id": "keccak-gkr.layers",
+          "scope": "waiting",
+          "requires": [
+            "keccak-gkr.claims",
+            "sumcheck.fold"
+          ],
+          "symbols": [
+            "verify_layer",
+            "linear_transpose",
+            "layer_point"
+          ],
+          "acceptance": "Verify layer products and terminal identities through the permutation segments.",
+          "tests": "Alter product and layer messages independently and compare rejection categories."
+        },
+        {
+          "id": "keccak-gkr.opening",
+          "scope": "waiting",
+          "requires": [
+            "keccak-gkr.layers"
+          ],
+          "symbols": [
+            "verify_keccak"
+          ],
+          "acceptance": "Check the final opening and return its point and 64 ordered q_keccak slices.",
+          "tests": "Change one slice, truncate the opening and compare successful points."
+        }
+      ]
+    },
+    {
+      "id": "ring-switch",
+      "title": "Ring switching for packed columns",
+      "rust": [
+        "crates/verifier/src/ring_switch.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/RingSwitch.lean"
+      ],
+      "requires": [
+        "field-e",
+        "multilinear",
+        "transcript"
+      ],
+      "milestones": [
+        {
+          "id": "ring-switch.map",
+          "scope": "waiting",
+          "requires": [
+            "field-e.powers",
+            "multilinear.evaluate"
+          ],
+          "symbols": [
+            "ring_psi",
+            "ring_target",
+            "ring_coefficients",
+            "frobenius_8"
+          ],
+          "acceptance": "Compute the two eight-wide Frobenius stages and their 64 coefficients and target.",
+          "tests": "Compare with the direct linear map on basis slices."
+        },
+        {
+          "id": "ring-switch.weight",
+          "scope": "waiting",
+          "requires": [
+            "ring-switch.map",
+            "transcript.read"
+          ],
+          "symbols": [
+            "ring_switch",
+            "ring_weight"
+          ],
+          "acceptance": "Sample both challenge rows in order and return the dense claim and its weight evaluator.",
+          "tests": "Check selector points and compare against exhaustive small-cube extension."
+        }
+      ]
+    },
+    {
+      "id": "whir",
+      "title": "WHIR polynomial commitment verification",
+      "rust": [
+        "crates/verifier/src/whir.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/Whir.lean"
+      ],
+      "requires": [
+        "field-e",
+        "field-k",
+        "merkle",
+        "multilinear",
+        "protocol",
+        "sumcheck",
+        "transcript"
+      ],
+      "milestones": [
+        {
+          "id": "whir.config",
+          "scope": "waiting",
+          "requires": [
+            "protocol.parameters"
+          ],
+          "symbols": [
+            "whir_queries",
+            "derive_config",
+            "WHIR_QUERIES"
+          ],
+          "acceptance": "Derive the folding ladder and exact tabulated query counts for each permitted stack size and rate.",
+          "tests": "Enumerate all 60 admitted log/rate pairs and invalid neighbors."
+        },
+        {
+          "id": "whir.basis",
+          "scope": "waiting",
+          "requires": [
+            "field-k.inv",
+            "field-e.powers",
+            "multilinear.evaluate"
+          ],
+          "symbols": [
+            "subspace_roots",
+            "Subspace",
+            "novel_basis",
+            "novel_eval",
+            "fold_row",
+            "induced_weight"
+          ],
+          "acceptance": "Normalize subspace polynomials, evaluate the novel basis and fold lanes in challenge order.",
+          "tests": "Compare against vanishing products and direct row folds."
+        },
+        {
+          "id": "whir.queries",
+          "scope": "waiting",
+          "requires": [
+            "whir.config",
+            "merkle.open",
+            "transcript.grind"
+          ],
+          "symbols": [
+            "sample_queries",
+            "ext_row"
+          ],
+          "acceptance": "Sample bounded indices after grinding and authenticate and decode base and extension rows.",
+          "tests": "Check repeated queries, leaf padding, invalid nonces and bad authentication paths."
+        },
+        {
+          "id": "whir.verify",
+          "scope": "waiting",
+          "requires": [
+            "whir.queries",
+            "whir.basis",
+            "sumcheck.fold"
+          ],
+          "symbols": [
+            "verify_whir"
+          ],
+          "acceptance": "Verify intermediate roots and out-of-domain claims, glue query weights and enforce final row and terminal identities.",
+          "tests": "Perturb the query ladder, final query, residual polynomial and terminal value independently."
+        }
+      ]
+    },
+    {
+      "id": "stacked-opening",
+      "title": "Commitment binding and claim batching",
+      "rust": [
+        "crates/verifier/src/lib.rs",
+        "crates/verifier/src/bus.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/Lib.lean",
+        "formal/Statement/Verifier/Bus.lean"
+      ],
+      "requires": [
+        "field-e",
+        "layout",
+        "multilinear",
+        "ring-switch",
+        "transcript",
+        "whir"
+      ],
+      "milestones": [
+        {
+          "id": "stacked-opening.ood",
+          "scope": "waiting",
+          "requires": [
+            "transcript.read",
+            "multilinear.evaluate"
+          ],
+          "symbols": [
+            "read_ood"
+          ],
+          "acceptance": "Read the commitment and immediately sample its out-of-domain point, then read the value for the equality-weighted claim.",
+          "tests": "Compare cursor and challenge traces before and after the sample."
+        },
+        {
+          "id": "stacked-opening.batch",
+          "scope": "waiting",
+          "requires": [
+            "stacked-opening.ood",
+            "layout.build",
+            "ring-switch.weight",
+            "field-e.powers"
+          ],
+          "symbols": [
+            "on_stack",
+            "verify_stacked_opening",
+            "MAX_STACKED_CLAIMS"
+          ],
+          "acceptance": "Apply placement selectors, leading with the ring claim and ending with the OOD claim. Batch values and weights by identical powers.",
+          "tests": "Check 512 and 513 claims, omitted virtual columns and reordered weights."
+        },
+        {
+          "id": "stacked-opening.verify",
+          "scope": "waiting",
+          "requires": [
+            "stacked-opening.batch",
+            "whir.verify"
+          ],
+          "symbols": [
+            "verify_stacked_opening"
+          ],
+          "acceptance": "Discharge the batched target with WHIR at the announced rate, root, lanes and stack log.",
+          "tests": "Mutate root, selector and basis evaluation independently."
+        }
+      ]
+    },
+    {
+      "id": "verifier",
+      "title": "Checked execution and Wasm boundary",
+      "rust": [
+        "crates/verifier/src/lib.rs",
+        "crates/verifier/src/transcript.rs",
+        "crates/verifier/src/bytecode.rs",
+        "crates/verifier/src/bus.rs",
+        "crates/verifier/src/layout.rs"
+      ],
+      "lean": [
+        "formal/Statement/Verifier/Lib.lean",
+        "formal/Statement/LeanVmVerifier.lean"
+      ],
+      "requires": [
+        "bus",
+        "bytecode",
+        "field-e",
+        "hash",
+        "keccak-gkr",
+        "layout",
+        "protocol",
+        "stacked-opening",
+        "transcript"
+      ],
+      "milestones": [
+        {
+          "id": "verifier.abi",
+          "scope": "waiting",
+          "requires": [
+            "protocol.parameters",
+            "field-e.codec"
+          ],
+          "symbols": [
+            "verify_execution",
+            "Summary",
+            "VerifierError",
+            "Read"
+          ],
+          "acceptance": "Define bounded memory regions for stacked words, 32 public bytes, proof, scratch and every output. Distinguish rejection from resource failure.",
+          "tests": "Check truncated, overlapping and overflowing regions and output canaries."
+        },
+        {
+          "id": "verifier.announce",
+          "scope": "waiting",
+          "requires": [
+            "verifier.abi",
+            "layout.build",
+            "transcript.read"
+          ],
+          "symbols": [
+            "walk",
+            "build_layout"
+          ],
+          "acceptance": "Seed from the prepared program and public input. Reject high limbs, invalid rates, sizes and committed log before processing the root.",
+          "tests": "Vary each of the eight announced scalars and test boundary errors."
+        },
+        {
+          "id": "verifier.public",
+          "scope": "waiting",
+          "requires": [
+            "verifier.announce",
+            "bus.tables",
+            "hash.halves"
+          ],
+          "symbols": [
+            "walk",
+            "ColumnClaim"
+          ],
+          "acceptance": "Bind the two public halves to three memory columns at the sampled challenge, including a zero top limb.",
+          "tests": "Mutate each public half and compare the three derived claims."
+        },
+        {
+          "id": "verifier.walk",
+          "scope": "waiting",
+          "requires": [
+            "verifier.public",
+            "keccak-gkr.opening",
+            "stacked-opening.verify",
+            "bytecode.evaluate"
+          ],
+          "symbols": [
+            "walk",
+            "keccak_claims",
+            "read_ood",
+            "verify_stacked_opening"
+          ],
+          "acceptance": "Execute the eight checked stages in order, track the Keccak scalar range and compare the final bytecode evaluation.",
+          "tests": "Replay a stable-prover proof, then mutate the program, public input, opening and bytecode claim."
+        },
+        {
+          "id": "verifier.execution",
+          "scope": "waiting",
+          "requires": [
+            "verifier.walk"
+          ],
+          "symbols": [
+            "verify_execution",
+            "Summary",
+            "finish"
+          ],
+          "acceptance": "Require complete consumption. Return all Summary fields and ordered Read contents or the checked error. Prove the complete Wasm entry point matches this result.",
+          "tests": "Compare Rust results and Lean acceptance for honest, truncated, extended and corrupted proofs. Check summary lengths, ranges and contents."
+        }
+      ]
+    }
+  ]
+}

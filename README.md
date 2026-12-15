@@ -14,20 +14,11 @@ Stream A of the [leanVM proposal](https://gist.github.com/GavinPacini/d603a00bf2
 
 Read [join.txt](join.txt) before claiming. Discovery needs Git, a POSIX shell and Python 3.10+. Replay uses Docker. In a checkout without an origin, claims are local Git branches. No website is required.
 
-## Where the components fit
+## Stream A catalogue
 
-The initial reference is [leanVM at ee8618e](https://github.com/leanEthereum/leanVM/tree/ee8618e28873bf00a783eeeb1c41b690ddda5469). The long-term boundary is the checked `verify_execution` path, including rejection and successful summary contents. Never use `replay_unchecked` as an acceptance oracle.
+The [machine-readable catalogue](catalogue.json) tracks 17 targets and 49 milestones for [leanVM at bc52cb9](https://github.com/leanEthereum/leanVM/tree/bc52cb9742ab423a57ce3322114b0e38b413270f). It follows program preparation and the checked `verify_execution` path through rejection or the full successful summary. See [the audit and catalogue format](CATALOGUE.md) for source coverage, scope states and the dependency graph.
 
-| Work | Inputs and intended use |
-| --- | --- |
-| Base field K | Start with addition. Scope multiplication, squaring and inversion separately. |
-| Extension field E | Three K limbs with reduction by y³ + y + 1. |
-| Keccak and hash | Develop in parallel with field arithmetic. Pin byte order, padding and domains. |
-| Transcript and Merkle | Compose field codecs, proof reading and protocol hashes. |
-| Multilinear, layout, bus, ring switching, WHIR and Keccak GKR | Use the field, transcript and commitment layers for verifier checks. |
-| Bytecode and verifier | Bind program preparation, public input and proof parsing to the checked execution result. |
-
-Only registered milestones are claimable as proofs. Future dependencies are provisional. Pin limits, encodings and rejection cases before composition. Compare later implementations against Rust and executable Lean, benchmark them, and record disagreements. The independent algebra and protocol security theorems belong to Stream B. No verifier, soundness or post-quantum security claim follows from this pilot.
+Run `./ltp next --scope` for milestones ready for a contract proposal. Run `./ltp next` for registered proof work. A registered statement is only proved after successful replay. The independent mathematics and protocol security theorems belong to Stream B.
 
 ## Provenance
 

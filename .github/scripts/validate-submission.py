@@ -75,7 +75,7 @@ def validate_maintenance(pull, target, changes):
     # Keep these paths in sync with recheck.yml.
     if not any(
         path.startswith(".github/")
-        or path in {"ltp", "verify"}
+        or path in {"ltp", "verify", "catalogue.json"}
         or (path.startswith("targets/") and Path(path).name in {"Contract.v", "milestones.json", "verify.conf"})
         for path in changes
     ):
@@ -129,6 +129,15 @@ def main():
         validate_maintenance(pull, target, changes)
         print("Validated repository maintenance. See the Recheck proofs workflow for full replay.")
         return
+    if kind == "scope" and "catalogue.json" in changes:
+        # Only derived readiness may change across target boundaries.
+        from catalogue import read_plan, refresh, ROOT
+        from accept import load_config
+        base = json.loads(subprocess.check_output(["git", "show", "HEAD^1:catalogue.json"]))
+        refresh(base, load_config(ROOT)["targets"])
+        if base != read_plan():
+            sys.exit("A scope may only refresh catalogue readiness. Change the plan separately.")
+        changes.remove("catalogue.json")
     if not changes or not all(path.startswith(f"{folder}/") for path in changes):
         sys.exit(f"Only changes under {folder}/ belong in this target submission.")
     spec = folder / "SPEC.md"

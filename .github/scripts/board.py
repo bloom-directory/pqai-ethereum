@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 from accept import load_config
+from catalogue import read_plan, refresh
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -42,7 +43,7 @@ def local():
     return set(), pulls
 
 
-def board(targets, proved, pulls):
+def board(targets, proved, pulls, scopes=False):
     claims = {}
     for pull in pulls:
         body = pull.get("body") or ""
@@ -59,18 +60,26 @@ def board(targets, proved, pulls):
         if len(ids) == 1 and ids[0].startswith(target + "."):
             tag += "+" + ids[0]
         claims.setdefault(target, []).append(tag + "@" + pull["user"]["login"])
-    for name, target in targets.items():
-        entries = target["milestones"]
+    plan = read_plan()
+    refresh(plan, targets)
+    for target in plan["targets"]:
+        name = target["id"]
         ready, listed = [], []
-        for item in sorted(entries, key=lambda e: not e.get("recommended")):
+        for item in target["milestones"]:
             key = item["id"]
-            status = "proved" if key in proved else "blocked" if set(item["requires"]) - proved else "open"
-            if status == "open":
+            registered = item["scope"] == "registered"
+            if registered:
+                status = "proved" if key in proved else "blocked" if set(item["requires"]) - proved else "open"
+            else:
+                status = "scope" if item["scope"] == "ready" else "blocked"
+            if status == ("scope" if scopes else "open"):
                 ready.append(key)
-            listed.append(f"{key}:{status}:1")
+            listed.append(f"{key}:{status}:{int(registered)}")
         print(name, ",".join(claims.get(name, [])) or "-",
               ",".join(ready) or "-", ",".join(listed))
 
 
 if __name__ == "__main__":
-    board(load_config(ROOT)["targets"], *(hosted(sys.argv[1]) if len(sys.argv) > 1 else local()))
+    args = sys.argv[1:]
+    repo = next((arg for arg in args if arg != "--scope"), None)
+    board(load_config(ROOT)["targets"], *(hosted(repo) if repo else local()), scopes="--scope" in args)

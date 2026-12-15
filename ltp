@@ -17,7 +17,7 @@ usage() {
     cat <<'EOF'
 Usage: ./ltp <command> [options]
 
-  next [--all]                 List open targets and milestones nobody has
+  next [--all] [--scope]       List available proof or scope milestones nobody has
                                claimed and print the best next one.
   claim <target>[.<milestone>] [--scope] [--dry-run]
                                Claim on a local branch without origin, or
@@ -66,10 +66,10 @@ local_only() { ! git -C "$root" remote get-url origin >/dev/null 2>&1; }
 board() {
     need python3
     if local_only; then
-        python3 "$root/.github/scripts/board.py"
+        python3 -B "$root/.github/scripts/board.py" "$@"
     else
         need gh
-        python3 "$root/.github/scripts/board.py" "$UPSTREAM"
+        python3 -B "$root/.github/scripts/board.py" "$UPSTREAM" "$@"
     fi
 }
 
@@ -93,14 +93,15 @@ conflicts() {
 }
 
 cmd_next() {
-    all=0
+    all=0 mode=
     for arg; do
         case $arg in
             --all) all=1 ;;
+            --scope) mode=--scope ;;
             *) die "next: unknown option $arg" ;;
         esac
     done
-    rows=$(board)
+    rows=$(board ${mode:+"$mode"})
     free=$(printf '%s\n' "$rows" | while read -r name claim candidates listed; do
         [ "$candidates" != - ] || continue
         for wanted in $(printf '%s' "$candidates" | tr ',' ' '); do
@@ -119,10 +120,14 @@ cmd_next() {
     [ -n "$free" ] || die "no unclaimed milestones ready"
     if [ "$all" = 1 ]; then limit=100000; else limit=10; fi
     printf '%s\n' "$free" | head -n "$limit" | while read -r name task; do
-        printf 'Open proof: %s  (brief: targets/%s/SPEC.md)\n' "$task" "$name"
+        if [ -n "$mode" ]; then
+            printf 'Open scope: %s  (brief: catalogue.json)\n' "$task"
+        else
+            printf 'Open proof: %s  (brief: targets/%s/SPEC.md)\n' "$task" "$name"
+        fi
     done
     task=$(printf '%s\n' "$free" | head -n 1 | cut -d' ' -f2)
-    printf 'Claim it with: ./ltp claim %s\n' "$task"
+    printf 'Claim it with: ./ltp claim %s%s\n' "$task" "${mode:+ $mode}"
 }
 
 cmd_claim() {
@@ -152,12 +157,12 @@ cmd_claim() {
         me=$(gh api user --jq .login) || die "run gh auth login first"
     fi
 
-    rows=$(board)
+    if [ "$kind" = scope ]; then rows=$(board --scope); else rows=$(board); fi
     line=$(printf '%s\n' "$rows" | awk -v t="$target" '$1 == t') || true
-    [ -n "$line" ] || die "$target is not in the local registry"
+    [ -n "$line" ] || die "$target is not in catalogue.json"
     set -- $line
     claim=$2 candidates=$3 listed=$4
-    if [ "$kind" = proof ] && [ "$candidates" = - ]; then
+    if [ -z "$obligation" ] && [ "$candidates" = - ]; then
         die "$target has no ready milestones"
     fi
     task=$target
@@ -166,10 +171,8 @@ cmd_claim() {
         entry=$(printf '%s' "$listed" | tr ',' '\n' | awk -F: -v id="$obligation" '$1 == id') || true
         case $obligation in "$target".*) ;; *) die "$obligation is not a milestone of $target" ;; esac
         if [ -z "$entry" ]; then
-            # A scope pull request registers a new milestone, so it can be
-            # claimed before milestones.json lists it. A proof can't.
-            [ "$kind" = scope ] || die "$obligation is not a milestone of $target yet: ./ltp claim $obligation --scope"
-            note "$obligation is a new milestone; the scope registers it in targets/$target/milestones.json"
+            # A new milestone needs a catalogue entry before registration.
+            die "add $obligation to catalogue.json before claiming it"
         else
             ostatus=$(printf '%s' "$entry" | cut -d: -f2)
             ocontract=$(printf '%s' "$entry" | cut -d: -f3)

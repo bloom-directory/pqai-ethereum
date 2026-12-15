@@ -4,7 +4,7 @@ Implement the export `k_add : (i64, i64) -> i64` in `k.wat`. Prove the [contract
 
 ## Representation and result
 
-Use the polynomial basis of [leanVM’s base field](https://github.com/leanEthereum/leanVM/blob/ee8618e28873bf00a783eeeb1c41b690ddda5469/formal/Statement/Field.lean), GF(2)[X] modulo X⁶⁴ + X⁴ + X³ + X + 1. Bit i represents the coefficient of Xⁱ, with the constant term in bit 0. Every 64-bit pattern is valid. Signed interpretations of the operands have no effect.
+Use the polynomial basis of [leanVM’s base field](https://github.com/leanEthereum/leanVM/blob/bc52cb9742ab423a57ce3322114b0e38b413270f/formal/Statement/Field.lean), GF(2)[X] modulo X⁶⁴ + X⁴ + X³ + X + 1. Bit i represents the coefficient of Xⁱ, with the constant term in bit 0. Every 64-bit pattern is valid. Signed interpretations of the operands have no effect.
 
 Add coefficients modulo two, without carries. The degree stays below 64, so addition needs no reduction. For example, 1 + 1 is 0, and adding 1 to the top basis bit yields 0x8000000000000001. The fixture triples give x, y and result as 16 hex digits, most significant digit first. No wire bytes cross this ABI. Serialization, irreducibility, multiplication, squaring and inversion need separate scopes.
 

@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import shutil
 import subprocess
 import tempfile
@@ -14,6 +15,20 @@ class LocalClaimTests(unittest.TestCase):
         for folder in (".github", "targets"):
             shutil.copytree(source / folder, self.repo / folder)
         shutil.copy(source / "ltp", self.repo)
+        # Freeze a tiny registry so newly registered scopes do not change these tests.
+        plan = json.loads((source / "catalogue.json").read_text())
+        plan["targets"] = [t for t in plan["targets"] if t["id"] in {"field-k", "keccak", "verifier"}]
+        for target in plan["targets"]:
+            target["milestones"] = [m for m in target["milestones"]
+                                    if m["id"] in {"field-k.add", "keccak.permute", "verifier.execution"}]
+            if target["id"] == "verifier":
+                target["milestones"][0]["requires"] = ["field-k.add", "keccak.permute"]
+        (self.repo / "catalogue.json").write_text(json.dumps(plan))
+        for path in (self.repo / "targets").glob("*/verify.conf"):
+            if path.parent.name != "field-k":
+                path.unlink()
+        (self.repo / "targets/field-k/milestones.json").write_text(json.dumps({"milestones": [
+            {"id": "field-k.add", "statement": "add", "theorem": "add_accepted", "requires": []}]}))
         self.call("git", "init", "-b", "main")
         self.call("git", "add", ".")
         self.call("git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
@@ -35,3 +50,15 @@ class LocalClaimTests(unittest.TestCase):
         self.call("./ltp", "claim", "field-k", ok=False)
         self.call("./ltp", "submit", ok=False)
         self.assertEqual(self.call("git", "remote"), "")
+
+    def test_planned_scopes_are_separate_from_proofs(self):
+        self.assertNotIn("keccak.permute", self.call("./ltp", "next"))
+        scopes = self.call("./ltp", "next", "--scope")
+        self.assertIn("keccak.permute", scopes)
+        self.assertNotIn("verifier.execution", scopes)
+        self.call("./ltp", "claim", "keccak.permute", ok=False)
+        self.call("./ltp", "claim", "verifier.execution", "--scope", ok=False)
+        self.call("./ltp", "claim", "verifier", "--scope", ok=False)
+        self.call("./ltp", "claim", "keccak.permute", "--scope")
+        self.call("./ltp", "next", "--scope", ok=False)
+        self.call("./ltp", "claim", "keccak.permute", "--scope", ok=False)
