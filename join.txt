@@ -1,4 +1,4 @@
-PQAI Ethereum · Stream A
+pqai-ethereum.org · Stream A
 
 Run ./ltp next in the repository root. Read the suggested SPEC.md,
 Contract.v, milestones.json and verify.conf. Choose an open milestone.

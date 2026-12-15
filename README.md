@@ -1,6 +1,6 @@
-# PQAI Ethereum
+# pqai-ethereum.org
 
-PQAI Ethereum builds an independent WebAssembly verifier for leanVM execution proofs. Rocq and WasmCert check claims about the exact bytes assembled from WAT. The [verifier test interface](tests/README.md) defines how to compare candidates with upstream.
+This project builds an independent WebAssembly verifier for leanVM execution proofs. Rocq and WasmCert check claims about the exact bytes assembled from WAT. The [verifier test interface](tests/README.md) defines how to compare candidates with upstream.
 
 ## First claim
 
@@ -16,6 +16,14 @@ For hosted work, authenticate GitHub CLI with `gh auth login`. Use a writable fo
 ```
 
 Read [join.txt](join.txt) before claiming. Discovery needs Git, a POSIX shell and Python 3.10+. Replay uses Docker. Differential tests require current stable Rust with Cargo. They run the pinned reference alone until a Wasm implementation is present. In a checkout without an origin, claims are local Git branches. No website is required.
+
+## From a claim to a validated verifier
+
+A [scope claim](CONTRIBUTING.md#scope-an-implementation) defines what to prove. A [proof claim](CONTRIBUTING.md#claim-a-milestone) supplies the implementation and its proof. After [independent review](REVIEWING.md) and merge, only the successful replay for that main revision grants credit.
+
+[![Workflow from scope and proof claims through CI, review, main replay and release validation](docs/workflow.svg)](docs/workflow.svg)
+
+The [release check](tests/README.md#coverage) requires every catalogue proof, the exact replay bundle and the pinned Lean verifier. The resulting deployment includes `verifier.wasm` and any provider modules it imports. Keep their hashes and the checked revision together.
 
 ## Stream A catalogue
 

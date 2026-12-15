@@ -19,5 +19,6 @@ Review the submitted commit against current main. Record the commit, commands, e
 
 ## Maintenance and merge
 
+- [ ] For every maintenance PR, confirm the author checked the [workflow diagram](docs/workflow.svg). Compare the roles, commands, checks and release steps with the proposed changes. Require any corrections in the same PR before approval.
 - [ ] Have a maintainer review checker, toolchain, shared lemma and allowlist changes. Test both acceptance and rejection. For a replacement, check the implication to the old statement and the overlap replay described in [CONTRIBUTING.md](CONTRIBUTING.md).
 - [ ] Confirm the checks cover the reviewed revision. After merge, credit only IDs in the successful Milestone replay for that exact main commit. Scope compilation gives no proof credit.
