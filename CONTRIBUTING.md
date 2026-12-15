@@ -6,7 +6,7 @@ Run `./ltp next --all` and read the target files. The registry uses hyphenated t
 
 With no origin, `./ltp claim field-k.add` creates a branch from local main. Branches under `claim/` reserve work across this repository’s worktrees. Keep the branch until review or handoff. Removing or renaming it releases the reservation. Local mode has no timed expiry or cross-clone synchronization and reads registered scopes without hosted proof credit. Check the replay before starting work on a previously implemented target.
 
-With an origin, the CLI uses authenticated GitHub CLI and defaults to `bloom-directory/pqai-ethereum`. Set `PQAI_REPO=owner/repo` for another upstream. Configure origin as your writable fork or the project itself and add an upstream remote for a fork. For a fork, run `git fetch upstream main` then `git switch main` and `git merge --ff-only upstream/main`. Use `origin` instead for a direct clone. Hosted discovery and claims require HEAD at the checked revision with a clean registry. If the report is pending or failed, inspect Recheck proofs before retrying. A scope claim is available only before registration. The CLI reads open PRs and the main revision’s Milestone replay check. A draft claim expires after seven days without a commit or human comment. A new commit or comment renews it. Check for a newer claim before renewing.
+With an origin, the CLI uses authenticated GitHub CLI and defaults to `bloom-directory/pqai-ethereum`. Set `PQAI_REPO=owner/repo` for another upstream. Configure origin as your writable fork or the project itself and add an upstream remote for a fork. For a fork, run `git fetch upstream main` then `git switch main` and `git merge --ff-only upstream/main`. Use `origin` instead for a direct clone. Hosted discovery and claims require HEAD at the checked revision with a clean registry. If the report is pending or failed, inspect Recheck proofs before retrying. A scope claim is available only before registration. The CLI reads open PRs and the main revision’s Milestone replay check. A draft claim expires after seven days without a commit or a comment from its author. A new commit or a comment from the author renews it. Check for a newer claim before renewing.
 
 A proof PR has these lines once each, with accurate attribution. Set LTP_AGENT and LTP_MODEL before claiming or edit the draft. Use none for unaided work and unknown for an unknown model.
 
@@ -38,7 +38,7 @@ Keep proof changes under the target directory. Preserve existing proofs. Do not 
 
 To release partial work, commit it and leave a handoff in the draft with the ID, branch and SHA, completed work, reproduction commands, first failing goal or error, next step and contributor credits. Close the draft to release the claim. For local work, share the commit and rename the branch outside `claim/`.
 
-To take over, check `./ltp next --all` and the previous draft. Wait for closure or expiry. Any human comment can renew an open draft, so link the old PR from the new claim. Start from current main, bring over useful commits with attribution, rerun the checks and record any remaining gaps. An expired claim transfers no proof credit.
+To take over, check `./ltp next --all` and the previous draft. Wait for closure or expiry. Link the old PR from the new claim. Start from current main, bring over useful commits with attribution, rerun the checks and record any remaining gaps. An expired claim transfers no proof credit.
 
 ## Scope an implementation
 

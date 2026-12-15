@@ -2,9 +2,9 @@ name: Claim leases
 
 # A draft pull request with Target: and Contribution: lines claims a target,
 # or only the milestone named by an Obligation: line.
-# A claim lapses after 7 days with no commit or comment: this workflow then
-# comments and adds the claim-expired label. It never closes the pull
-# request. A new commit or comment removes the label.
+# A claim lapses after 7 days with no commit or comment from its author: this
+# workflow then comments and adds the claim-expired label. It never closes the
+# pull request. A new commit or a comment from the author removes the label.
 on:
   schedule:
     - cron: "41 5 * * *"
@@ -50,7 +50,7 @@ jobs:
       github.event_name == 'pull_request_target'
       || (github.event_name == 'issue_comment'
         && github.event.issue.pull_request
-        && github.event.comment.user.type != 'Bot')
+        && github.event.comment.user.login == github.event.issue.user.login)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -7,7 +7,7 @@
 <text x="80" y="52" font-size="28" fill="#006856" font-weight="700" text-anchor="start">pqai-ethereum.org</text>
 <text x="1120" y="52" font-size="17" fill="#354D67" font-weight="700" text-anchor="end">STREAM A  /  HOSTED WORKFLOW</text>
 <text x="78" y="110" font-size="50" fill="#142840" font-weight="700" text-anchor="start">From a claim to verifier.wasm</text>
-<text x="80" y="150" font-size="22" fill="#354D67" font-weight="400" text-anchor="start">Claims open draft PRs. A claim expires after seven days without a commit or human comment.</text>
+<text x="80" y="150" font-size="22" fill="#354D67" font-weight="400" text-anchor="start">Claims open draft PRs. A claim expires after seven days without a commit or a comment from its author.</text>
 <text x="80" y="182" font-size="22" fill="#354D67" font-weight="400" text-anchor="start">Use a dotted milestone for &lt;id&gt; (field-k.add) and its directory name for &lt;target&gt; (field-k).</text>
 <text x="80" y="241" font-size="17" fill="#354D67" font-weight="700" text-anchor="start">ACTORS</text>
 <rect x="207" y="222" width="21" height="21" rx="5" fill="#164FC1" stroke="none" stroke-width="1.6"/>

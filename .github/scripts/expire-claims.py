@@ -3,7 +3,7 @@
 A claim is a draft pull request with a Contribution: proof or scope line.
 With an Obligation: line it claims that milestone, otherwise the target. Activity is
 the newest of: the pull request's creation, any commit's committer date, and
-any comment not written by a bot. Prints the numbers it labels. With
+any comment by the pull request's author. Prints the numbers it labels. With
 --dry-run it only prints them.
 """
 
@@ -18,7 +18,7 @@ LABEL = os.environ.get("LABEL", "claim-expired")
 DAYS = int(os.environ.get("LEASE_DAYS", "7"))
 REPO = os.environ.get("GH_REPO", "bloom-directory/pqai-ethereum")
 MESSAGE = (
-    f"This draft has had no commits or comments for {DAYS} days, so its claim "
+    f"This draft has had no commits or comments from its author for {DAYS} days, so its claim "
     f"has expired (label `{LABEL}`). Anyone may now claim the target, or the "
     "milestone named in its Obligation: line, with `./ltp claim`. Push a "
     "commit or comment to renew only if nobody has taken over. To hand off, record the "
@@ -35,10 +35,11 @@ def when(stamp):
     return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
 
 
-def human(comment):
-    author = comment.get("author") or {}
-    login = author.get("login", "")
-    return not (login.endswith("[bot]") or login == "github-actions")
+# Only the claimant renews a claim. A comment asking whether the claim is
+# still active must not keep it active.
+def by_author(comment, pull):
+    login = (pull.get("author") or {}).get("login")
+    return bool(login) and (comment.get("author") or {}).get("login") == login
 
 
 def is_idle(pull, cutoff):
@@ -46,7 +47,7 @@ def is_idle(pull, cutoff):
         return False
     stamps = [when(pull["createdAt"])]
     stamps += [when(commit["committedDate"]) for commit in pull["commits"]]
-    stamps += [when(comment["createdAt"]) for comment in pull["comments"] if human(comment)]
+    stamps += [when(comment["createdAt"]) for comment in pull["comments"] if by_author(comment, pull)]
     return max(stamps) < cutoff
 
 
@@ -55,7 +56,7 @@ def has_expiry_label(pull):
 
 
 def claim(number):
-    fields = "state,isDraft,body,createdAt,labels,commits,comments"
+    fields = "state,isDraft,body,createdAt,author,labels,commits,comments"
     return json.loads(gh("pr", "view", str(number), "--json", fields))
 
 
