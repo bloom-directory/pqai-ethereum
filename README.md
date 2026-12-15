@@ -1,6 +1,6 @@
-# PQAI Ethereum
+# pqai-ethereum.org
 
-PQAI Ethereum builds an independent WebAssembly verifier for leanVM execution proofs. Rocq and WasmCert check claims about the exact bytes assembled from WAT. The [verifier test interface](tests/README.md) defines how to compare candidates with upstream.
+This project builds an independent WebAssembly verifier for leanVM execution proofs. Rocq and WasmCert check claims about the exact bytes assembled from WAT. The [verifier test interface](tests/README.md) defines how to compare candidates with upstream.
 
 ## First claim
 

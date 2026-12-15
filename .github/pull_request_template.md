@@ -28,6 +28,11 @@ For replacements, link the main revision proving both IDs and explain why the ne
 <!-- Handing off? Give branch, SHA, progress, reproduction commands, blocker,
 next step and credits. Close the draft to release the claim. -->
 
+## Maintenance only
+
+<!-- Required for maintenance PRs. Remove this section for proof and scope PRs. -->
+- [ ] I checked the [workflow diagram](https://github.com/bloom-directory/pqai-ethereum/blob/main/docs/workflow.svg) against this PR and updated `docs/workflow.svg` in this branch wherever the workflow changed.
+
 ## Credit
 
 For a proof, name each milestone this PR proves. Acknowledge any contributors

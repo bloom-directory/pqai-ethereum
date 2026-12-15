@@ -1,5 +1,5 @@
 #!/bin/sh
-# ltp: pick, claim, check and submit PQAI Ethereum targets.
+# ltp: pick, claim, check and submit pqai-ethereum.org targets.
 # Needs git. `check` needs Bash and Docker (or Rocq for --native).
 # Catalogue commands use Python 3. `claim` and `submit` use the GitHub CLI (gh).
 set -eu
