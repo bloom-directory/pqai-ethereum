@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2320" viewBox="0 0 1200 2320" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2654" viewBox="0 0 1200 2654" role="img" aria-labelledby="title desc">
 <title id="title">pqai-ethereum.org — From a claim to verifier.wasm</title>
-<desc id="desc">Choose a scope or proof claim. Submit for automated checks and independent review. Merge and replay on main. Repeat until every milestone is proved. Compare the exact linked verifier with Rust and Lean for release.</desc>
+<desc id="desc">Wait for CI to confirm one milestone on a draft PR. Submit for automated checks and independent review. Merge and replay on main. Repeat until every milestone is proved. Compare the exact linked verifier with Rust and Lean for release.</desc>
 <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#62758B"/></marker></defs>
-<rect width="1200" height="2320" fill="#F8FAFC"/>
+<rect width="1200" height="2654" fill="#F8FAFC"/>
 <g font-family="Arial, Helvetica, sans-serif">
 <text x="80" y="52" font-size="28" fill="#006856" font-weight="700" text-anchor="start">pqai-ethereum.org</text>
 <text x="1120" y="52" font-size="17" fill="#354D67" font-weight="700" text-anchor="end">STREAM A  /  HOSTED WORKFLOW</text>
 <text x="78" y="110" font-size="50" fill="#142840" font-weight="700" text-anchor="start">From a claim to verifier.wasm</text>
-<text x="80" y="150" font-size="22" fill="#354D67" font-weight="400" text-anchor="start">Claims open draft PRs. A claim expires after seven days without a commit or human comment.</text>
+<text x="80" y="150" font-size="22" fill="#354D67" font-weight="400" text-anchor="start">Draft claims expire after two days without a commit or human comment. CI checks hourly.</text>
 <text x="80" y="182" font-size="22" fill="#354D67" font-weight="400" text-anchor="start">Use a dotted milestone for &lt;id&gt; (field-k.add) and its directory name for &lt;target&gt; (field-k).</text>
 <text x="80" y="241" font-size="17" fill="#354D67" font-weight="700" text-anchor="start">ACTORS</text>
 <rect x="207" y="222" width="21" height="21" rx="5" fill="#164FC1" stroke="none" stroke-width="1.6"/>
@@ -30,29 +30,46 @@
 <text x="330" y="420" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">PREREQUISITE SCOPES REGISTERED</text>
 <rect x="645.0" y="400" width="450" height="28" rx="7" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
 <text x="870" y="420" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">CONTRACT REGISTERED · PREREQUISITES PROVED</text>
-<rect x="80" y="445" width="500" height="261" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
+<rect x="80" y="445" width="500" height="145" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
 <text x="105" y="475" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
 <text x="105" y="508" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Find and claim a scope</text>
 <text x="105" y="541" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">next</tspan> <tspan fill="#6B3497" font-weight="400">--scope</tspan> <tspan fill="#6B3497" font-weight="400">--all</tspan></text>
 <text x="105" y="569" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">claim</tspan> <tspan fill="#344B65" font-weight="400">&lt;id&gt;</tspan> <tspan fill="#6B3497" font-weight="400">--scope</tspan></text>
-<text x="105" y="597" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Define the ABI, contract and registry.</text>
-<text x="105" y="625" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Supply the upstream adapter and fixtures.</text>
-<text x="105" y="653" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Refresh catalogue.json and run both checks.</text>
-<text x="105" y="681" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">scopes</tspan> <tspan fill="#344B65" font-weight="400">&amp;&amp;</tspan> <tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">test</tspan> <tspan fill="#344B65" font-weight="400">&lt;target&gt;</tspan></text>
-<rect x="620" y="445" width="500" height="261" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
+<rect x="620" y="445" width="500" height="145" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
 <text x="645" y="475" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
 <text x="645" y="508" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Find and claim a proof</text>
 <text x="645" y="541" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">next</tspan> <tspan fill="#6B3497" font-weight="400">--all</tspan></text>
 <text x="645" y="569" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">claim</tspan> <tspan fill="#344B65" font-weight="400">&lt;id&gt;</tspan></text>
-<text x="645" y="597" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Write the WAT and the Rocq proof.</text>
-<text x="645" y="625" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Keep the reviewed scope and fixtures fixed.</text>
-<text x="645" y="653" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">test</tspan> <tspan fill="#344B65" font-weight="400">&lt;id&gt;</tspan> <tspan fill="#344B65" font-weight="400">&amp;&amp;</tspan> <tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">check</tspan> <tspan fill="#344B65" font-weight="400">&lt;target&gt;</tspan></text>
-<text x="645" y="681" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">accept</tspan> <tspan fill="#344B65" font-weight="400">&lt;id&gt;</tspan></text>
+<path d="M330 590 V619" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<path d="M870 590 V619" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<rect x="110" y="623" width="980" height="174" rx="17" fill="#E1F6F0" stroke="#95D6C6" stroke-width="1.6"/>
+<text x="135" y="653" font-size="16" fill="#006856" font-weight="700" text-anchor="start">CI</text>
+<text x="135" y="686" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Confirm one draft PR per milestone</text>
+<text x="135" y="719" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">The first eligible PR wins. Wait for confirmation before starting work.</text>
+<text x="135" y="747" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Conflict? Close the losing draft and choose another milestone.</text>
+<text x="135" y="775" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">After expiry, activity renews a draft only while the milestone is free.</text>
+<path d="M330 797 V828" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<path d="M870 797 V828" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<g transform="translate(0 334)">
+<rect x="80" y="498" width="500" height="208" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
+<text x="105" y="528" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
+<text x="105" y="561" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Define the scope</text>
+<text x="105" y="594" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Define the ABI, contract and registry.</text>
+<text x="105" y="622" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Supply the upstream adapter and fixtures.</text>
+<text x="105" y="650" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Refresh catalogue.json and run both checks.</text>
+<text x="105" y="678" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">scopes</tspan> <tspan fill="#344B65" font-weight="400">&amp;&amp;</tspan> <tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">test</tspan> <tspan fill="#344B65" font-weight="400">&lt;target&gt;</tspan></text>
+<rect x="620" y="498" width="500" height="208" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
+<text x="645" y="528" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
+<text x="645" y="561" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Implement and prove</text>
+<text x="645" y="594" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Write the WAT and the Rocq proof.</text>
+<text x="645" y="622" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Keep the reviewed scope and fixtures fixed.</text>
+<text x="645" y="650" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">test</tspan> <tspan fill="#344B65" font-weight="400">&lt;id&gt;</tspan> <tspan fill="#344B65" font-weight="400">&amp;&amp;</tspan> <tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">check</tspan> <tspan fill="#344B65" font-weight="400">&lt;target&gt;</tspan></text>
+<text x="645" y="678" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">accept</tspan> <tspan fill="#344B65" font-weight="400">&lt;id&gt;</tspan></text>
 <path d="M330 706 V726 H600 V747" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
 <path d="M870 706 V726 H600" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round" />
 <rect x="212" y="751" width="776" height="147" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
 <text x="237" y="781" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
-<text x="237" y="814" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Submit the draft for review</text>
+<text x="237" y="814" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Recheck ownership and submit for review</text>
 <text x="237" y="847" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Commit the changes. Record evidence and contributor credit in the PR.</text>
 <text x="237" y="875" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">submit</tspan></text>
 <g transform="translate(0 27)">
@@ -60,7 +77,7 @@
 <rect x="212" y="906" width="776" height="202" rx="17" fill="#E1F6F0" stroke="#95D6C6" stroke-width="1.6"/>
 <text x="237" y="936" font-size="16" fill="#006856" font-weight="700" text-anchor="start">CI</text>
 <text x="237" y="969" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Check the PR and replay proofs against exact bytes</text>
-<text x="237" y="1002" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Compile scopes and check prerequisites, theorem types and assumptions.</text>
+<text x="237" y="1002" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Verify ownership, scopes, prerequisites, theorem types and assumptions.</text>
 <text x="237" y="1030" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Compare replayed Wasm with pinned leanVM Rust. For scopes</text>
 <text x="237" y="1058" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">without an implementation, run only the reference tests.</text>
 <text x="237" y="1086" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#006856" font-weight="700">./ltp</tspan> <tspan fill="#006856" font-weight="700">test</tspan> <tspan fill="#6B3497" font-weight="400">--all</tspan> <tspan fill="#6B3497" font-weight="400">--ci</tspan> <tspan fill="#6B3497" font-weight="400">--replay</tspan> <tspan fill="#344B65" font-weight="400">&lt;bundle&gt;</tspan></text>
@@ -90,7 +107,7 @@
 <path d="M600 1625 V1654" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
 <rect x="310" y="1658" width="580" height="63" rx="31" fill="#FFFFFF" stroke="#8092AA" stroke-width="1.6"/>
 <text x="600" y="1698" font-size="23" fill="#142840" font-weight="700" text-anchor="middle">Every milestone proved on this revision?</text>
-<path d="M890 1690 H1156 V265 H1010" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)" stroke-dasharray="8 8"/>
+<path d="M890 1690 H1156 V-69 H1010" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)" stroke-dasharray="8 8"/>
 <rect x="940.0" y="1670" width="180" height="28" rx="7" fill="#F8FAFC" stroke="none" stroke-width="1.6"/>
 <text x="1030" y="1690" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">NO · NEXT CLAIM</text>
 <path d="M600 1721 V1770" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
@@ -116,4 +133,4 @@
 <text x="606" y="2075" font-size="17" fill="#354D67" font-weight="700" text-anchor="middle">ALL CHECKS PASS</text>
 <rect x="126" y="2109" width="960" height="84" rx="18" fill="#142840" stroke="none" stroke-width="1.6"/>
 <text x="606" y="2161" font-size="27" fill="#FFFFFF" font-weight="700" text-anchor="middle">Validated verifier.wasm + its linked provider modules</text>
-</g></g></g></svg>
+</g></g></g></g></svg>

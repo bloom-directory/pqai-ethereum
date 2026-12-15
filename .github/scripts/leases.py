@@ -1,0 +1,118 @@
+"""Reconcile open claims from trusted main. Never check out a contributor branch."""
+from datetime import datetime, timedelta, timezone
+import json
+import os
+import subprocess
+from urllib.parse import quote
+
+from board import hosted
+from catalogue import read_plan
+from claims import CONFLICT, EXPIRED, api, confirmation, labels, owners, reservation
+
+LEASE = timedelta(days=2)
+
+
+def when(timestamp):
+    return datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+
+
+def idle(repo, pull, cutoff):
+    if not pull["draft"] or when(pull["created_at"]) > cutoff:
+        return False
+    number = pull["number"]
+    def pages(path):
+        data = api(repo, path + "?per_page=100", "--paginate", "--slurp")
+        return (row for page in json.loads(data) for row in page)
+    for comment in pages(f"issues/{number}/comments"):
+        if comment["user"]["type"] == "User" and when(comment["created_at"]) > cutoff:
+            return False
+    return not any(when(c["commit"]["committer"]["date"]) > cutoff
+                   for c in pages(f"pulls/{number}/commits"))
+
+
+def change(repo, pull, label, add=True):
+    path = f"issues/{pull['number']}/labels"
+    if add:
+        color = "B60205" if label in (EXPIRED, CONFLICT) else "007C67"
+        subprocess.run(["gh", "label", "create", label, "--repo", repo, "--color", color,
+                        "--force"], check=True)
+        api(repo, path, "-f", f"labels[]={label}")
+        pull["labels"].append({"name": label})
+    else:
+        api(repo, f"{path}/{quote(label, safe='')}", "-X", "DELETE")
+        pull["labels"] = [item for item in pull["labels"] if item["name"] != label]
+
+
+def available(plan, proved):
+    for target in plan["targets"]:
+        for m in target["milestones"]:
+            if m["scope"] == "ready":
+                yield "scope", m["id"]
+            elif (m["scope"] == "registered" and m["id"] not in proved
+                  and set(m["requires"]) <= proved):
+                yield "proof", m["id"]
+
+
+def reconcile(repo, pulls, ready, now):
+    # GitHub can coalesce pending runs. Recompute all claims, never just the
+    # event's PR. A losing PR cannot silently take over after a winner closes.
+    candidates = []
+    renewals = []
+    for pull in pulls:
+        task = reservation(pull)
+        current = labels(pull)
+        valid = task in ready and CONFLICT not in current
+        for name in current:
+            if name.startswith("claim:") and (not valid or name != confirmation(task)):
+                change(repo, pull, name, False)
+        if not valid:
+            continue
+        if idle(repo, pull, now - LEASE):
+            if EXPIRED not in current:
+                change(repo, pull, EXPIRED)
+                fresh = json.loads(api(repo, f"pulls/{pull['number']}"))
+                if fresh["state"] != "open" or reservation(fresh) != task:
+                    continue
+                if not idle(repo, fresh, now - LEASE):
+                    change(repo, pull, EXPIRED, False)
+                else:
+                    api(repo, f"issues/{pull['number']}/comments", "-f",
+                        "body=This draft expired after two idle days. Check ./ltp next before renewing.")
+            if EXPIRED in labels(pull):
+                if confirmation(task) in labels(pull):
+                    change(repo, pull, confirmation(task), False)
+                continue
+        if EXPIRED in labels(pull):
+            renewals.append(pull)
+        else:
+            candidates.append(pull)
+
+    winners = owners(candidates)
+    for pull in sorted(renewals, key=lambda p: p["number"]):
+        task = reservation(pull)
+        if task not in winners:
+            change(repo, pull, EXPIRED, False)
+            winners[task] = pull
+        candidates.append(pull)
+
+    for pull in candidates:
+        task = reservation(pull)
+        winner = winners[task]
+        marker = confirmation(task)
+        if winner != pull:
+            change(repo, pull, CONFLICT)
+            if marker in labels(pull):
+                change(repo, pull, marker, False)
+            api(repo, f"issues/{pull['number']}/comments", "-f",
+                f"body={task[1]} belongs to #{winner['number']}. Close this PR and run ./ltp next.")
+        elif marker not in labels(pull):
+            change(repo, pull, marker)
+
+
+if __name__ == "__main__":
+    repo = os.environ["GH_REPO"]
+    proved, pulls = hosted(repo, allow_pending=True)
+    if proved is None:
+        print("Waiting for the new main revision's Milestone replay. Retry on the next reconciliation.")
+        raise SystemExit(0)
+    reconcile(repo, pulls, set(available(read_plan(), proved)), datetime.now(timezone.utc))

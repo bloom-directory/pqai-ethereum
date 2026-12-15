@@ -2,6 +2,7 @@ from pathlib import Path
 from sample_tree import plan, write_tree
 from contextlib import redirect_stdout
 from io import StringIO
+import os
 import shutil
 import subprocess
 import tempfile
@@ -59,6 +60,110 @@ class LocalClaimTests(unittest.TestCase):
         self.call("./ltp", "next", "--scope", ok=False)
 
 
+    def test_target_wide_claims_rejected_even_when_available(self):
+        self.call("./ltp", "claim", "sample", ok=False)
+        self.call("./ltp", "claim", "other", "--scope", ok=False)
+        self.call("git", "branch", "claim/sample")
+        self.assertIn("sample.size", self.call("./ltp", "next"))
+
+    def hosted_setup(self, owner):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        remote = base / "remote.git"
+        self.call("git", "clone", "--bare", ".", str(remote))
+        self.call("git", "config", "user.name", "Test")
+        self.call("git", "config", "user.email", "test@example.invalid")
+        self.call("git", "config", "commit.gpgsign", "false")
+        self.call("git", "remote", "add", "origin", f"git@github.com:{owner}/pqai-ethereum.git")
+        if owner != "bloom-directory":
+            self.call("git", "remote", "add", "upstream", "https://github.com/bloom-directory/pqai-ethereum")
+        # Exercise a real branch, empty commit, fetch and push without network access.
+        git = base / "git"
+        git.write_text("""#!/bin/sh
+case "$3" in
+    fetch) exec "$REAL_GIT" fetch "$REMOTE" "main:refs/remotes/$UP/main" ;;
+    push) shift 6; exec "$REAL_GIT" push "$REMOTE" "$@" ;;
+esac
+exec "$REAL_GIT" "$@"
+""")
+        git.chmod(0o755)
+        gh = base / "gh"
+        gh.write_text(r"""#!/usr/bin/env python3
+import json, os, sys, subprocess
+from pathlib import Path
+remote = Path(os.environ["REMOTE"])
+args = sys.argv[1:]
+cmd = " ".join(args[:2])
+if cmd == "api user":
+    print("alice")
+elif cmd.startswith("api users/"):
+    print("User" if args[1] == "users/alice" else "Organization")
+elif cmd.endswith("commits/main"):
+    subprocess.run(["git", "rev-parse", "main"], check=True)
+elif cmd.endswith("check-runs"):
+    revision = subprocess.check_output(["git", "rev-parse", "main"], text=True).strip()
+    report = json.dumps(dict(revision=revision, proved=[]))
+    print(json.dumps(dict(check_runs=[dict(app=dict(slug="github-actions"), conclusion="success",
+                                           output=dict(summary=report))])))
+elif "pulls?" in " ".join(args):
+    marker = os.getenv("MARKER", "claim:proof:sample.size")
+    page = []
+    if (remote / "created").exists():
+        page.append(dict(number=7, state="open", base=dict(ref="main"), labels=[dict(name=marker)],
+                         body=(remote / "body").read_text()))
+    print(json.dumps([page]))
+elif cmd == "pr create":
+    (remote / "created").write_text(" ".join(args))
+    (remote / "body").write_text(sys.stdin.read())
+    print("https://github.com/org/repo/pull/7")
+elif cmd == "pr view":
+    print("7 true" if "isDraft" in " ".join(args) else (remote / "body").read_text())
+elif cmd == "pr ready":
+    (remote / "ready").touch()
+else:
+    sys.exit(f"Unexpected gh arguments {args}")
+""")
+        gh.chmod(0o755)
+        env = patch.dict(os.environ, PATH=str(base) + os.pathsep + os.environ["PATH"],
+                         REAL_GIT=shutil.which("git"), REMOTE=str(remote), UP="origin" if owner == "bloom-directory" else "upstream")
+        env.start()
+        self.addCleanup(env.stop)
+        return remote
+
+    def test_direct_org_claim_and_submit(self):
+        remote = self.hosted_setup("bloom-directory")
+        self.call("./ltp", "claim", "sample.size")
+        self.assertIn("--head sample-size-proof-alice ", (remote / "created").read_text())
+        self.assertEqual(self.call("git", "diff", "main", "HEAD"), "")
+        self.call("./ltp", "submit", "--no-check")
+        self.assertTrue((remote / "ready").exists())
+
+    def test_personal_fork_and_lost_claim(self):
+        remote = self.hosted_setup("alice")
+        self.call("./ltp", "claim", "sample.size")
+        self.assertIn("--head alice:sample-size-proof-alice ", (remote / "created").read_text())
+        with patch.dict(os.environ, MARKER="claim-conflict"):
+            self.call("./ltp", "submit", "--no-check", ok=False)
+        self.assertFalse((remote / "ready").exists())
+
+    def test_unsupported_org_fork_stops_before_branch(self):
+        remote = self.hosted_setup("org")
+        self.call("./ltp", "claim", "sample.size", ok=False)
+        self.assertFalse((remote / "created").exists())
+        self.assertEqual(self.call("git", "branch", "--show-current").strip(), "main")
+
+    def test_unrelated_changes_never_pushed(self):
+        remote = self.hosted_setup("bloom-directory")
+        (self.repo / "notes").write_text("private")
+        self.call("./ltp", "claim", "sample.size", ok=False)
+        self.call("git", "add", "notes")
+        self.call("./ltp", "claim", "sample.size", ok=False)
+        self.assertEqual(self.call("git", "branch", "--show-current").strip(), "main")
+        self.assertEqual(self.call("git", "diff", "--cached", "--name-only"), "notes\n")
+        self.assertFalse((remote / "created").exists())
+
+
 class HostedBoardTests(unittest.TestCase):
     def hosted(self, checks, head="main-sha", dirty=""):
         responses = ["main-sha", head, dirty, json.dumps({"check_runs": checks}), "[[]]"]
@@ -67,7 +172,7 @@ class HostedBoardTests(unittest.TestCase):
 
     def test_obsolete_scope_lease_does_not_reserve_a_proof(self):
         targets = {"sample": {"milestones": [{"id": "sample.size", "requires": []}]}}
-        pull = dict(number=1, state="open", user=dict(login="user"),
+        pull = dict(number=1, state="open", base=dict(ref="main"), user=dict(login="user"),
                     body="Target: sample\nContribution: scope\nObligation: sample.size")
         with patch.object(board, "read_plan", plan), redirect_stdout(StringIO()) as out:
             board.board(targets, set(), [pull])
