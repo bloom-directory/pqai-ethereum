@@ -17,6 +17,14 @@ For hosted work, authenticate GitHub CLI with `gh auth login`. Use a writable fo
 
 Read [join.txt](join.txt) before claiming. Discovery needs Git, a POSIX shell and Python 3.10+. Replay uses Docker. Differential tests require current stable Rust with Cargo. They run the pinned reference alone until a Wasm implementation is present. In a checkout without an origin, claims are local Git branches. No website is required.
 
+## From a claim to a validated verifier
+
+A [scope claim](CONTRIBUTING.md#scope-an-implementation) defines what to prove. A [proof claim](CONTRIBUTING.md#claim-a-milestone) supplies the implementation and its proof. After [independent review](REVIEWING.md) and merge, only the successful replay for that main revision grants credit.
+
+[![Workflow from scope and proof claims through CI, review, main replay and release validation](docs/workflow.svg)](docs/workflow.svg)
+
+The [release check](tests/README.md#coverage) requires every catalogue proof, the exact replay bundle and the pinned Lean verifier. The resulting deployment includes `verifier.wasm` and any provider modules it imports. Keep their hashes and the checked revision together.
+
 ## Stream A catalogue
 
 The [machine-readable catalogue](catalogue.json) tracks 17 targets and 49 milestones for [leanVM at bc52cb9](https://github.com/leanEthereum/leanVM/tree/bc52cb9742ab423a57ce3322114b0e38b413270f). It follows program preparation and the checked `verify_execution` path through rejection or the full successful summary. See [the audit and catalogue format](CATALOGUE.md) for source coverage, scope states and the dependency graph.
