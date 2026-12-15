@@ -94,6 +94,11 @@ replay_target() (
                 cp -- "$1" "$work/$name.wasm"
                 shift
             else
+                # Match acceptance staging. Unimplemented external providers
+                # have no byte definition, so proofs cannot depend on them.
+                if [[ ${wats[i]} != targets/"$target"/* && ! -e "$repo/${wats[i]}" && ! -L "$repo/${wats[i]}" ]]; then
+                    continue
+                fi
                 [[ -f "$repo/${wats[i]}" && ! -L "$repo/${wats[i]}" ]] ||
                     fail "expected a regular WAT file at ${wats[i]}"
                 wasm-tools parse "$repo/${wats[i]}" -o "$work/$name.wasm"

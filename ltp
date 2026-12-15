@@ -176,6 +176,9 @@ cmd_claim() {
         else
             ostatus=$(printf '%s' "$entry" | cut -d: -f2)
             ocontract=$(printf '%s' "$entry" | cut -d: -f3)
+            if [ "$kind" = scope ] && [ "$ocontract" = 1 ]; then
+                die "$obligation already has a registered scope"
+            fi
             [ "$ostatus" != proved ] || die "$obligation is already proved"
             [ "$ostatus" != blocked ] || die "$obligation has unmet prerequisites"
             if [ "$kind" = proof ] && [ "$ocontract" != 1 ]; then
@@ -260,8 +263,10 @@ EOF
         printf 'Title: %s\n---\n%s\n' "$title" "$body"
         return
     fi
+    git -C "$root" fetch --quiet "$upstream" main
+    [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse "$upstream/main")" ] ||
+        die "upstream main changed during claim; update and retry"
     if [ "$newbranch" = 1 ]; then
-        git -C "$root" fetch --quiet "$upstream" main
         git -C "$root" switch --quiet --no-track -c "$branch" "$upstream/main"
     fi
     if [ "$(git -C "$root" rev-list --count "$upstream/main"..HEAD 2>/dev/null || echo 0)" = 0 ]; then
@@ -438,7 +443,7 @@ cmd_submit() {
     target=$(printf '%s\n' "$body" | sed -n 's/^Target:[ 	]*\([a-z0-9-]*\)[ 	]*$/\1/p' | head -n 1)
     kind=$(printf '%s\n' "$body" | sed -n 's/^Contribution:[ 	]*\([a-z]*\)[ 	]*$/\1/p' | head -n 1)
     [ -n "$target" ] && [ -n "$kind" ] || die "PR #$number has no Target:/Contribution: lines"
-    if printf '%s\n' "$body" | grep -q 'To be filled in before'; then
+    if printf '%s\n' "$body" | grep -Eq 'To be filled in before|Record commands, results and assumptions before'; then
         note "warning: PR #$number still has the claim placeholder; edit the Scope and Replay sections"
     fi
     if [ -n "$(git -C "$root" status --porcelain)" ]; then

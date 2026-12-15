@@ -1,9 +1,14 @@
 from pathlib import Path
-from sample_tree import write_tree
+from sample_tree import plan, write_tree
+from contextlib import redirect_stdout
+from io import StringIO
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
+import json
+import board
 
 
 class LocalClaimTests(unittest.TestCase):
@@ -30,6 +35,7 @@ class LocalClaimTests(unittest.TestCase):
         self.assertIn("Obligation: sample.size", self.call("./ltp", "claim", "sample.size", "--dry-run"))
         self.assertEqual(self.call("git", "branch", "--show-current").strip(), "main")
         self.call("./ltp", "claim", "sample.unknown", ok=False)
+        self.call("./ltp", "claim", "sample.size", "--scope", "--dry-run", ok=False)
         self.call("./ltp", "claim", "sample.size")
         self.assertEqual(self.call("git", "branch", "--show-current").strip(), "claim/sample.size")
         self.call("./ltp", "claim", "sample.size", ok=False)
@@ -51,3 +57,31 @@ class LocalClaimTests(unittest.TestCase):
         self.call("git", "switch", "main")
         self.call("./ltp", "claim", "sample.header", "--scope")
         self.call("./ltp", "next", "--scope", ok=False)
+
+
+class HostedBoardTests(unittest.TestCase):
+    def hosted(self, checks, head="main-sha", dirty=""):
+        responses = ["main-sha", head, dirty, json.dumps({"check_runs": checks}), "[[]]"]
+        with patch.object(board, "output", side_effect=responses):
+            return board.hosted("owner/repo")
+
+    def test_obsolete_scope_lease_does_not_reserve_a_proof(self):
+        targets = {"sample": {"milestones": [{"id": "sample.size", "requires": []}]}}
+        pull = dict(number=1, state="open", user=dict(login="user"),
+                    body="Target: sample\nContribution: scope\nObligation: sample.size")
+        with patch.object(board, "read_plan", plan), redirect_stdout(StringIO()) as out:
+            board.board(targets, set(), [pull])
+        self.assertIn("sample - sample.size ", out.getvalue())
+
+    def test_require_current_checkout_and_successful_replay(self):
+        good = dict(app=dict(slug="github-actions"), conclusion="success",
+                    output=dict(summary=json.dumps(dict(revision="main-sha", proved=[]))))
+        self.assertEqual(self.hosted([good]), (set(), []))
+        with self.assertRaises(SystemExit):
+            self.hosted([good], head="stale")
+        with self.assertRaises(SystemExit):
+            self.hosted([good], dirty=" M catalogue.json")
+        for checks in [[], [dict(good, conclusion="failure")], [dict(good, app=None)],
+                       [dict(good, output=dict(summary='{"revision":"old","proved":[]}'))]]:
+            with self.subTest(checks=checks), self.assertRaises(SystemExit):
+                self.hosted(checks)

@@ -355,7 +355,7 @@ else
 fi"""
 
 
-def driver(config, target, capture_wasm=False, *, scope=False):
+def driver(config, target, capture_wasm=False, *, scope=False, staged=None):
     namespace = config["namespace"]
     milestones = "".join(milestone_driver(index, entry) for index, entry in enumerate(target["milestones"]))
     contracts = "\n".join(
@@ -379,16 +379,18 @@ theories="$WASMCERT/_build/default/theories"
             for entry in target["milestones"]
         )
         return f"{setup}{check_contracts}{open_milestones}\nprintf '@@ stage done\\n'\n"
+    if staged is None:
+        staged = target["artifacts"]
     artifacts = "\n".join(
         f'wasm-tools parse wat/{item["name"]}.wat -o wasm/{item["name"]}.wasm\n'
         f'wasm-tools validate wasm/{item["name"]}.wasm\n'
         f'printf "@@ sha256 %s %s\\n" {item["name"]} "$(digest wasm/{item["name"]}.wasm)"\n'
         f'embed wasm/{item["name"]}.wasm {item["name"]} >> proof/ArtifactBytes.v'
-        for item in target["artifacts"]
+        for item in staged
     )
     export_wasm = "\n".join(
         f'printf "@@ wasm %s %s\\n" {item["name"]} "$(od -An -v -tx1 wasm/{item["name"]}.wasm | tr -d \'[:space:]\')"'
-        for item in target["artifacts"]
+        for item in staged
     ) if capture_wasm else ""
     return f"""{setup}. ./replay.sh
 
@@ -419,7 +421,12 @@ def prepare(work, config, name, trusted, submission, capture_wasm=False, *, scop
     for item in target["contracts"]:
         shutil.copyfile(regular_file(trusted / item["path"]), work / "spec" / f"{item['module']}.v")
     (work / "trusted" / "Headline.v").write_text(headline_file(target))
-    (work / "run.sh").write_text(driver(config, target, capture_wasm, scope=scope))
+    # Later scopes can bind a provider that has no implementation yet.
+    # Keep the full headline and all probes. Never synthesize missing bytes.
+    staged = [item for item in target["artifacts"]
+              if Path(item["wat"]).is_relative_to(Path("targets") / name)
+              or os.path.lexists(submission / item["wat"])]
+    (work / "run.sh").write_text(driver(config, target, capture_wasm, scope=scope, staged=staged))
     if scope:
         # An upstream contract can be registered before its first artifact exists.
         return
@@ -428,12 +435,13 @@ def prepare(work, config, name, trusted, submission, capture_wasm=False, *, scop
         raise Rejected(f"Missing proof module {target['proof']}.v for {name}")
     for file_name, path in sources.items():
         shutil.copyfile(path, work / "proof" / file_name)
-    for item in target["artifacts"]:
+    for item in staged:
         shutil.copyfile(regular_file(submission / item["wat"]), work / "wat" / f"{item['name']}.wat")
     for index, entry in enumerate(target["milestones"]):
         (work / "trusted" / f"Has{index}.v").write_text(probe_file(config, target, entry))
         (work / "trusted" / f"Accept{index}.v").write_text(accept_file(config, target, entry))
     shutil.copyfile(Path(__file__).with_name("replay.sh"), work / "replay.sh")
+    return staged
 
 
 def run(work, image):
@@ -539,7 +547,7 @@ def check_target(config, name, trusted, submission, image, any_wasm_tools, allow
     scope = allow_scope and trusted == submission and scope_only(trusted, name, target)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        prepare(work, config, name, trusted, submission, capture_wasm, scope=scope)
+        staged = prepare(work, config, name, trusted, submission, capture_wasm, scope=scope)
         process = run(work, image)
     report = parse_output(process.stdout.decode(errors="replace"))
     expected = config["wasm_tools"]
@@ -564,6 +572,12 @@ def check_target(config, name, trusted, submission, image, any_wasm_tools, allow
         report["proved"].append(identifier)
         axioms.update(result["axioms"])
     report["axioms"] = sorted(axioms)
+    report["staged"] = staged or []
+    for entry in target["milestones"]:
+        if entry["id"] in report["proved"]:
+            for item in bound_artifacts(target, entry):
+                if item not in report["staged"]:
+                    raise Rejected(f"{entry['id']} lacks {item['wat']}")
     report["all_milestones_proved"] = not report["open"]
     report["scope_only"] = scope
     return report
@@ -627,7 +641,7 @@ def preserve_proofs(base, current, reports, image, any_wasm_tools):
 
 
 def bundle_target(target, report):
-    names = [item["name"] for item in target["artifacts"]]
+    names = [item["name"] for item in report.get("staged", target["artifacts"])]
     if (not names or len(set(names)) != len(names)
             or [name for name, _ in report["sha256"]] != names
             or [name for name, _ in report["wasm"]] != names):
@@ -674,7 +688,7 @@ def write_bundle(destination, revision, image_id, config, reports):
             "artifacts": [
                 {"name": item["name"], "source": item["wat"],
                  "file": f"{name}/{item['name']}.wasm", "sha256": digest}
-                for item, (_, digest) in zip(target["artifacts"], report["sha256"])
+                for item, (_, digest) in zip(report.get("staged", target["artifacts"]), report["sha256"])
             ],
         }
     (destination / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

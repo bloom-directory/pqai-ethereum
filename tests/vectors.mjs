@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { replayModules } from './replay.mjs'
 import { runWasm } from './abi.mjs'
 
 const [checkout, corpus, candidate, ...providers] = process.argv.slice(2)
@@ -12,8 +13,10 @@ const { upstream } = JSON.parse(readFileSync(new URL('../catalogue.json', import
 const git = (...args) => execFileSync('git', ['-C', checkout, ...args], { encoding: 'utf8' }).trim()
 assert.equal(git('rev-parse', 'HEAD'), upstream.commit)
 assert.equal(git('status', '--porcelain', '--', 'crates/verifier'), '', 'modified Rust verifier')
-const modules = new Map()
-if (candidate) {
+const modules = candidate === '--replay' ? replayModules(providers[0]) : new Map()
+if (candidate === '--replay') {
+  assert(providers.length === 1 && modules, 'expected one replay bundle with verify_execution')
+} else if (candidate) {
   modules.set('verifier', new WebAssembly.Module(readFileSync(candidate)))
   for (const arg of providers) {
     const at = arg.indexOf('=')

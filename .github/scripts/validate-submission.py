@@ -129,11 +129,15 @@ def main():
         validate_maintenance(pull, target, changes)
         print("Validated repository maintenance. See the Recheck proofs workflow for full replay.")
         return
+    if kind == "scope":
+        base = json.loads(subprocess.check_output(["git", "show", "HEAD^1:catalogue.json"]))
+        ready = {m["id"] for t in base["targets"] for m in t["milestones"] if m["scope"] == "ready"}
+        if obligation and obligation not in ready:
+            sys.exit(f"{obligation} is not open for scope registration on the base branch.")
     if kind == "scope" and "catalogue.json" in changes:
         # Only derived readiness may change across target boundaries.
         from catalogue import read_plan, refresh, ROOT
         from accept import load_config
-        base = json.loads(subprocess.check_output(["git", "show", "HEAD^1:catalogue.json"]))
         refresh(base, load_config(ROOT)["targets"])
         if base != read_plan():
             sys.exit("A scope may only refresh catalogue readiness. Change the plan separately.")
@@ -145,6 +149,10 @@ def main():
         sys.exit(f"Missing {spec}.")
     if kind == "scope":
         validate_scope(folder, changes)
+        if obligation:
+            from accept import load_milestones
+            if obligation not in {m["id"] for m in load_milestones(Path.cwd(), target)}:
+                sys.exit(f"Register the claimed scope {obligation} in milestones.json.")
     else:
         if not any(folder.rglob("*.v")) or not any(
             path.suffix in {".wat", ".wasm"} for path in folder.rglob("*") if path.is_file()
