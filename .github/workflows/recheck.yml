@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ["catalogue.json", ".github/**", "targets/**", "tests/**", "ltp", "verify"]
+    paths: ["catalogue.json", ".github/**", "targets/**", "proof/**", "tests/**", "ltp", "verify"]
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -33,6 +33,8 @@ jobs:
           fetch-depth: 2
       - name: Test the submission validator
         run: python3 -B -m unittest discover -s .github/scripts
+      - name: Check field fixture results against independent arithmetic
+        run: node tests/field-k.mjs --fixtures
       - name: Pull checker image
         id: image
         shell: bash
@@ -55,6 +57,18 @@ jobs:
           load: true
           cache-from: type=gha,scope=proof-toolchain
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=proof-toolchain,mode=max' || '' }}
+      - name: Check shared WasmCert lemmas
+        run: |
+          git archive HEAD proof | docker run --rm -i --network none --cap-drop ALL pqai-verifier \
+            sh -ec 'cd "$(mktemp -d)"; tar -xf -
+              set -- -R "$WASMCERT/_build/default/theories" Wasm -Q proof PQAI
+              opam exec -- rocq compile -q "$@" proof/Steps.v
+              opam exec -- rocqchk -silent "$@" PQAI.Steps'
+      - name: Exercise acceptance and rejection on synthetic proofs
+        run: |
+          git archive HEAD .github | docker run --rm -i --network none --cap-drop ALL pqai-verifier \
+            sh -ec 'cd "$(mktemp -d)"; tar -xf -
+              opam exec -- python3 -B -m unittest discover -s .github/scripts -p test_accept.py -k ReplayTests.test_valid -k ReplayTests.test_cheating'
       - name: Check Wasm linking and 4 GiB memory boundary
         run: LTP_IMAGE=pqai-verifier node --test tests/abi.test.mjs
       - name: Replay targets with implementation or proof inputs
@@ -85,7 +99,7 @@ jobs:
           args=(--trusted . --submission . --all --image pqai-verifier)
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             base=$(mktemp -d)
-            git archive HEAD^1 .github targets | tar -xf - -C "$base"
+            git archive HEAD^1 | tar -xf - -C "$base"
             args+=(--preserve-from "$base")
           fi
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then

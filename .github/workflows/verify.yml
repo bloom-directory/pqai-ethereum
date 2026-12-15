@@ -101,7 +101,7 @@ jobs:
         run: |
           set -o pipefail
           trusted=$(mktemp -d)
-          git archive "$BASE_SHA" .github targets | tar -x -C "$trusted"
+          git archive "$BASE_SHA" | tar -x -C "$trusted"
           if [ ! -f "$trusted/.github/scripts/accept.py" ]; then
             echo "::error::The base branch has no acceptance checker."
             exit 1

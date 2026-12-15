@@ -74,7 +74,7 @@ def validate_maintenance(pull, target, changes):
         sys.exit("Maintenance requires a branch in the base repository.")
     # Keep these paths in sync with recheck.yml.
     if not any(
-        path.startswith(".github/")
+        path.startswith((".github/", "proof/"))
         or path in {"ltp", "verify", "catalogue.json"}
         or (path.startswith("targets/") and Path(path).name in {"Contract.v", "milestones.json", "verify.conf"})
         for path in changes

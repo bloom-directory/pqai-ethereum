@@ -238,11 +238,12 @@ Obligation: $obligation}
 
 Claimed with \`./ltp claim\`. Work in progress.${handoff:+
 
-Takes over the expired claim in $handoff.}
+Takes over the expired claim in $handoff. Identify reused commits and credit their authors.}
 
 ## Replay
 
-To be filled in before \`./ltp submit\`.
+Record commands, results and assumptions before \`./ltp submit\`.
+<!-- For handoff, include branch, SHA, progress, blocker, next step and credits. Close to release. -->
 
 ## Credit
 
@@ -344,7 +345,7 @@ cmd_accept() (
     if local_only; then ref=main; else ref="$(upstream_remote)/main"; fi
     base=$(mktemp -d)
     trap 'rm -rf "$base"' EXIT
-    git archive "$ref" .github targets > "$base/base.tar"
+    git archive "$ref" > "$base/base.tar"
     tar -xf "$base/base.tar" -C "$base"
     python3 "$base/.github/scripts/accept.py" --trusted "$base" --submission . \
         --target "${1%%.*}" --require claim --obligation "$1" --image "$(ensure_image)"

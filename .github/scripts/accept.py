@@ -596,14 +596,34 @@ def check_dependencies(config, reports):
                     raise Rejected(f"{entry['id']} lacks proved prerequisites: {sorted(missing)}")
 
 
-def preserve_proofs(base, reports, image, any_wasm_tools):
+def check_retirements(before, after, prior, proved):
+    for old, successor in before.items():
+        if after.get(old) != successor:
+            raise Rejected(f"Cannot rewrite retirement of {old}")
+    for old in after.keys() - before.keys():
+        successor = after[old]
+        if (old not in prior or old in proved or successor not in prior or successor not in proved
+                or old.split(".")[0] != successor.split(".")[0]):
+            raise Rejected(f"Invalid retirement: {old} -> {successor}")
+    missing = prior - after.keys() - proved
+    if missing:
+        raise Rejected("Not proved: " + ", ".join(sorted(missing)))
+
+
+def preserve_proofs(base, current, reports, image, any_wasm_tools):
+    def retired(tree):
+        return json.loads(regular_file(tree / "catalogue.json").read_text()).get("retired", {})
+
+    prior_ids = set()
     previous = load_config(base)
     allowlist = load_allowlist(base)
     for name, target in previous["targets"].items():
         if scope_only(base, name, target):
             continue
         prior = check_target(previous, name, base, base, image, any_wasm_tools, allowlist)
-        check_required(reports.get(name, {"proved": []}), prior["proved"])
+        prior_ids.update(prior["proved"])
+    proved = {key for report in reports.values() for key in report["proved"]}
+    check_retirements(retired(base), retired(current), prior_ids, proved)
 
 
 def bundle_target(target, report):
@@ -789,7 +809,7 @@ def main(argv=None):
                             pending.append(provider)
             check_dependencies(config, reports)
             if args.preserve_from:
-                preserve_proofs(args.preserve_from.resolve(), reports, image, args.any_wasm_tools)
+                preserve_proofs(args.preserve_from.resolve(), trusted, reports, image, args.any_wasm_tools)
         except Rejected as error:
             print(f"::error::{error.args[0]}")
             return 1
