@@ -535,8 +535,8 @@ class FakeToolchainTests(unittest.TestCase):
         required = accept["required_milestones"]
         self.assertEqual(required(target, "sample.second", []), ["sample.second"])
         self.assertEqual(required(target, "sample.second", ["sample.first"]), ["sample.first", "sample.second"])
-        self.assertEqual(required(target, "", []), [])
-        self.assertEqual(required(target, "", ["sample.first"]), ["sample.first"])
+        with self.assertRaises(Rejected):
+            required(target, "", ["sample.first"])
         accept["check_required"]({"proved": ["sample.second"]}, [], claim=True)
         with self.assertRaisesRegex(Rejected, "at least one milestone"):
             accept["check_required"]({"proved": []}, [], claim=True)

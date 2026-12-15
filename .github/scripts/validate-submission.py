@@ -83,15 +83,12 @@ def validate_maintenance(pull, target, changes):
 
 
 def validate_obligation(body, target):
-    # Optional. A draft with this line claims one milestone of the target
-    # rather than the whole target. A proof then only has to prove that
-    # milestone, and keep the milestones main already proves.
     lines = re.findall(r"^Obligation:[ \t]*([^\r\n]*)", body, re.MULTILINE)
-    if len(lines) > 1:
-        sys.exit("Include at most one Obligation: <target>.<milestone> line.")
-    if lines and not re.fullmatch(re.escape(target) + r"(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+", lines[0].strip()):
+    if len(lines) != 1:
+        sys.exit("Include exactly one Obligation: <target>.<milestone> line.")
+    if not re.fullmatch(re.escape(target) + r"(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+", lines[0].strip()):
         sys.exit(f"Obligation: must name a milestone of {target}, such as {target}.<milestone>.")
-    return lines[0].strip() if lines else ""
+    return lines[0].strip()
 
 
 def validate_provenance(body, kind, draft):
@@ -119,7 +116,6 @@ def main():
 
     target, kind = targets[0].strip(), kinds[0].strip()
     validate_provenance(body, kind, pull.get("draft", False))
-    obligation = validate_obligation(body, target)
     folder = Path("targets") / target
     changes = subprocess.check_output(
         ["git", "diff", "--no-renames", "--name-only", "-z", "HEAD^1", "HEAD"],
@@ -129,10 +125,13 @@ def main():
         validate_maintenance(pull, target, changes)
         print("Validated repository maintenance. See the Recheck proofs workflow for full replay.")
         return
+    obligation = validate_obligation(body, target)
     if kind == "scope":
         base = json.loads(subprocess.check_output(["git", "show", "HEAD^1:catalogue.json"]))
+        previous = {m["id"] for t in base["targets"] if t["id"] == target
+                    for m in t["milestones"] if m["scope"] == "registered"}
         ready = {m["id"] for t in base["targets"] for m in t["milestones"] if m["scope"] == "ready"}
-        if obligation and obligation not in ready:
+        if obligation not in ready:
             sys.exit(f"{obligation} is not open for scope registration on the base branch.")
     if kind == "scope" and "catalogue.json" in changes:
         # Only derived readiness may change across target boundaries.
@@ -149,10 +148,10 @@ def main():
         sys.exit(f"Missing {spec}.")
     if kind == "scope":
         validate_scope(folder, changes)
-        if obligation:
-            from accept import load_milestones
-            if obligation not in {m["id"] for m in load_milestones(Path.cwd(), target)}:
-                sys.exit(f"Register the claimed scope {obligation} in milestones.json.")
+        from accept import load_milestones
+        registered = {m["id"] for m in load_milestones(Path.cwd(), target)}
+        if registered != previous | {obligation}:
+            sys.exit(f"Register only the claimed scope {obligation} and keep existing milestones.")
     else:
         if not any(folder.rglob("*.v")) or not any(
             path.suffix in {".wat", ".wasm"} for path in folder.rglob("*") if path.is_file()

@@ -30,10 +30,12 @@ class RocqTokenTests(unittest.TestCase):
 
 
 class ObligationTests(unittest.TestCase):
-    def test_optional_milestone_of_the_target(self):
-        validate_obligation("Target: root\nContribution: scope\n", "root")
+    def test_required_milestone_of_the_target(self):
+        with self.assertRaises(SystemExit):
+            validate_obligation("Target: root\nContribution: scope\n", "root")
         self.assertEqual(validate_obligation("Target: root\nObligation: root.preopens\r\n", "root"), "root.preopens")
-        self.assertEqual(validate_obligation("Target: root\n", "root"), "")
+        with self.assertRaises(SystemExit):
+            validate_obligation("Target: root\n", "root")
 
     def test_rejects_other_targets_malformed_ids_and_duplicates(self):
         for body in ("Obligation: cat.copy", "Obligation: root", "Obligation: root.",

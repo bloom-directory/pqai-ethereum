@@ -9,6 +9,8 @@ For field-k.add, preview with ./ltp claim field-k.add --dry-run.
 When ready, run ./ltp claim field-k.add once.
 With no origin this creates the local branch claim/field-k.add from main.
 With an origin it pushes a branch and opens a GitHub draft PR.
+Wait for CI to confirm ownership before starting. If another draft wins,
+close yours and choose another milestone. Drafts expire after two idle days.
 Read CONTRIBUTING.md for handoffs and REVIEWING.md for the review checklist.
 
 Write targets/field-k/k.wat and targets/field-k/FieldK.v.

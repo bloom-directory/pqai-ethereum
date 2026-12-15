@@ -1,0 +1,99 @@
+from datetime import datetime, timedelta, timezone
+import json
+import unittest
+from unittest.mock import patch
+
+import claims
+import leases
+
+
+NOW = datetime(2026, 11, 30, tzinfo=timezone.utc)
+TASK = ("proof", "sample.size")
+MARK = claims.confirmation(TASK)
+
+
+def pull(number, key="sample.size", tags=(), days=0, draft=True):
+    return dict(number=number, base={"ref": "main"}, state="open", draft=draft,
+                created_at=(NOW - timedelta(days=days)).isoformat(),
+                labels=[{"name": tag} for tag in tags],
+                body=f"Target: sample\nContribution: proof\nObligation: {key}")
+
+
+class LeaseTests(unittest.TestCase):
+    def setUp(self):
+        self.api = patch.object(leases, "api", return_value="[]").start()
+        patch.object(leases.subprocess, "run").start()
+        self.addCleanup(patch.stopall)
+
+    def run_claims(self, *pulls):
+        leases.reconcile("org/repo", pulls, {TASK, ("proof", "sample.other")}, NOW)
+
+    def test_simultaneous_claims_and_independent_sibling(self):
+        for order in [(1, 2), (2, 1)]:
+            first, second = pull(order[0]), pull(order[1])
+            sibling = pull(3, "sample.other")
+            self.run_claims(first, second, sibling)
+            by_number = {p["number"]: p for p in (first, second)}
+            self.assertEqual(claims.labels(by_number[1]), {MARK})
+            self.assertEqual(claims.labels(by_number[2]), {claims.CONFLICT})
+            self.assertEqual(claims.labels(sibling), {"claim:proof:sample.other"})
+            self.run_claims(by_number[2])
+            self.assertFalse(claims.owners([by_number[2]]))
+
+    def test_invalid_or_blocked_tasks_never_confirm(self):
+        for body in ["Target: sample\nContribution: scope", "Target: repository\nContribution: maintenance",
+                     pull(1)["body"] + "\nObligation: sample.size", pull(1, "other.size")["body"],
+                     pull(1, "sample.blocked")["body"]]:
+            p = dict(pull(1), body=body)
+            self.run_claims(p)
+            self.assertFalse(claims.labels(p))
+        self.api.assert_not_called()
+
+    def test_expiry_boundary_and_activity(self):
+        self.assertEqual(leases.LEASE, timedelta(hours=48))
+        cutoff = NOW - leases.LEASE
+        p = pull(1, days=2)
+        self.assertTrue(leases.idle("org/repo", p, cutoff))
+        self.assertFalse(leases.idle("org/repo", pull(2, days=1), cutoff))
+        self.assertFalse(leases.idle("org/repo", pull(3, days=4, draft=False), cutoff))
+        for author in ("Bot", "User"):
+            comment = dict(user=dict(type=author), created_at=NOW.isoformat())
+            self.api.side_effect = [json.dumps([[comment]]), "[]"]
+            self.assertEqual(leases.idle("org/repo", p, cutoff), author == "Bot")
+        commit = dict(commit=dict(committer=dict(date=NOW.isoformat())))
+        self.api.side_effect = ["[]", json.dumps([[], [commit]])]
+        self.assertFalse(leases.idle("org/repo", p, cutoff))
+
+    def test_idle_draft_released_and_late_activity_cannot_displace_successor(self):
+        old = pull(1, tags=[MARK], days=3)
+        self.api.side_effect = lambda repo, path, *args: json.dumps(old) if path == "pulls/1" else "[]"
+        self.run_claims(old)
+        self.assertEqual(claims.labels(old), {claims.EXPIRED})
+        new = pull(2)
+        old["created_at"] = NOW.isoformat()
+        self.run_claims(old, new)
+        self.assertIn(claims.CONFLICT, claims.labels(old))
+        self.assertEqual(claims.labels(new), {MARK})
+        self.run_claims(pull(1, tags=[MARK]), new)
+        self.assertEqual(claims.labels(new), {MARK})
+
+    def test_renew_if_free_and_recheck_activity_during_label_write(self):
+        old = pull(1, tags=[claims.EXPIRED])
+        self.run_claims(old)
+        self.assertEqual(claims.labels(old), {MARK})
+        self.api.reset_mock()
+        self.api.return_value = json.dumps(old)
+        with patch.object(leases, "idle", side_effect=[True, False]):
+            self.run_claims(old)
+        self.assertEqual(claims.labels(old), {MARK})
+        self.assertFalse(any("comments" in call.args[1] for call in self.api.call_args_list))
+
+    def test_confirmation_waits_and_submit_fails_closed(self):
+        with patch.object(claims, "open_pulls", side_effect=[[pull(1)], [pull(1, tags=[MARK])]]), \
+                patch.object(claims.time, "sleep") as sleep:
+            claims.require_owner("repo", 1, TASK, attempts=2)
+            sleep.assert_called_once()
+        for pulls in [[], [pull(1)], [pull(1, tags=[claims.EXPIRED])], [pull(1, tags=[claims.CONFLICT])],
+                      [pull(1), pull(2, tags=[MARK])], [pull(1, "sample.other", [MARK])]]:
+            with patch.object(claims, "open_pulls", return_value=pulls), self.assertRaises(SystemExit):
+                claims.require_owner("repo", 1, TASK)
