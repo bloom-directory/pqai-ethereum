@@ -55,6 +55,8 @@ jobs:
           load: true
           cache-from: type=gha,scope=proof-toolchain
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=proof-toolchain,mode=max' || '' }}
+      - name: Check Wasm linking and 4 GiB memory boundary
+        run: LTP_IMAGE=pqai-verifier node --test tests/abi.test.mjs
       - name: Replay targets with implementation or proof inputs
         shell: bash
         run: |

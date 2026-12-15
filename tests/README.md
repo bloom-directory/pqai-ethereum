@@ -14,13 +14,24 @@ git -C "$vm" checkout -q --detach FETCH_HEAD
 node tests/vectors.mjs "$vm" "$work/cases"
 ```
 
-The last command checks the reference only. Append a candidate `verifier.wasm` path to test Wasm. Set `LEAN_VERIFY` to the pinned build of `leanvm-verify` to compare Lean verdicts too. Use the exporter's `--corpus` flag with a fresh output directory for broader coverage. Keep generated files outside the repo.
+CI runs the Rust reference command above. Set `LEAN_VERIFY` to the pinned `leanvm-verify` executable to compare Lean verdicts. For broader coverage run the exporter with `--corpus` and a fresh directory. Keep generated files outside the repo.
 
-## Wasm test interface
+Supply a module exporting `verify_execution` to test Wasm. Append one `target-id=path.wasm` argument per imported provider, including transitive imports. Omit those arguments for a self-contained verifier.
 
-Import one fixed wasm32 memory as `env.memory`. Export `verify_execution` taking five ordered pairs of i32 byte offsets and lengths for program, public input, proof, output and scratch. Return an i32 output length or -1 for insufficient resources. The runner supplies fresh 64 MiB memory per call, reserves 8 MiB for output and gives the remaining space after the inputs to scratch. These are test budgets. A production scope must specify supported sizes.
+```sh
+node tests/vectors.mjs "$vm" "$work/cases" verifier.wasm
+```
 
-Treat offsets and lengths as unsigned, check bounds with widened arithmetic before access, and require disjoint regions aligned to eight bytes. Read only the supplied inputs and write only output and scratch. Keep field elements in little-endian coefficient order. Internal modules may share this memory. Pure scalar exports need no memory.
+## Wasm ABI v1
+
+- **Linking.** One module per target. Import functions under the provider's exact catalogue ID and exported function name. Only direct `requires` edges are allowed. Instantiate each provider once per invocation in dependency order. No host calls, imported globals, tables or start functions. Component scopes define the exact export names, parameter types and results. Keep published signatures stable.
+- **Memory.** Every memory-using module imports the same non-threaded wasm32 `(import "env" "memory" (memory 65536 65536))`. The caller supplies one fixed 4 GiB memory. No private memory, growth or implicit allocator. Pure scalar functions such as `field-k.k_add` and `field-k.k_mul` use `(i64, i64) -> i64` without memory.
+- **Buffers.** Pass read-only inputs first, then output and scratch. Each region is a pair of unsigned i32 byte offset and byte length. Require eight-byte aligned starts, disjoint regions and widened bounds checks before access. The exclusive end may equal 2^32. Offset zero is valid. A single length is at most 2^32 − 1. The caller owns all storage. Write only inside output and scratch, pass bounded subregions to callees and retain no pointers. Encode words little-endian and field limbs in ascending coefficient order.
+- **Returns.** Buffer functions return a nonnegative i32 count of output bytes, -1 for insufficient resources or -2 for invalid regions. Protocol rejection is encoded in output. Both negative results and traps fail a conformance case.
+
+The entry point `verify_execution` takes five pairs in order for program, public input, proof, output and scratch. The runner reserves 8 MiB for output and gives the remaining space after output to scratch. Inputs, output and workspace must fit together. Run `node --test tests/abi.test.mjs` with wasm-tools to check linking and access at address 0xffffffff. Runtime checks complement each component’s formal memory and import obligations.
+
+## Execution result
 
 [oracle.rs](oracle.rs) defines the comparison encoding. Integers are little-endian, counts and offsets are u32, vectors are count-prefixed, and E is three u64 limbs.
 
