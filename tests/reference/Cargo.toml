@@ -1,0 +1,9 @@
+# Only the upstream std-only library. No local verifier implementation.
+[package]
+name = "verifier"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "../target/leanVM/crates/verifier/src/lib.rs"

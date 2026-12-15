@@ -51,7 +51,7 @@ class ScopeTests(unittest.TestCase):
         self.spec = str(self.target / "SPEC.md")
 
     def test_only_scope_files_are_allowed(self):
-        validate_scope(self.target, [self.spec, str(self.target / "Contract.v"), str(self.target / "fixtures.json"),
+        validate_scope(self.target, [self.spec, str(self.target / "Contract.v"), str(self.target / "fixtures.json"), str(self.target / "adapter.rs"),
                                      str(self.target / "milestones.json"),
                                      str(self.target / "verify.conf")])
         for name in ("Proof.v", "cat.wat", "cat.wasm", "verify.sh"):
@@ -77,7 +77,7 @@ class ProofTests(unittest.TestCase):
     def test_proofs_cannot_change_what_they_are_checked_against(self):
         folder = Path("targets/root")
         validate_proof_changes(folder, ["targets/root/Root.v", "targets/root/root.wat"])
-        for name in ("Contract.v", "milestones.json", "verify.conf", "fixtures.json"):
+        for name in ("Contract.v", "milestones.json", "verify.conf", "fixtures.json", "adapter.rs"):
             with self.subTest(name=name), self.assertRaisesRegex(SystemExit, "scope submission"):
                 validate_proof_changes(folder, ["targets/root/Root.v", f"targets/root/{name}"])
 

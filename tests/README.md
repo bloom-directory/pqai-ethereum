@@ -1,26 +1,42 @@
-# Execution verifier conformance
+# Differential tests
 
-A case is one upstream directory containing `bytecode.bin` (little-endian u64 words), `public_input.bin` (32 bytes) and `proof.bin`. Pass every case by matching the pinned Rust `Bytecode::new` and checked `verify_execution` result byte for byte, including rejection category or the entire summary. Traps, resource failures and oracle crashes fail the run. The suite covers the fixed upstream guests and mutations of all three inputs.
-
-From the repository root with Git, Node.js, Cargo and Rust installed, run
+Run from the repository root on a 64-bit host with Git, Bash, Python 3.10+ and current stable Rust with Cargo. The first run fetches the exact [catalogue](../catalogue.json) revision into the ignored `tests/target/leanVM` cache. The harness links its std-only verifier crate directly. A dirty upstream checkout stops the run.
 
 ```sh
-work=$(mktemp -d)
-vm="$work/leanVM"
-git init -q "$vm"
-git -C "$vm" fetch --depth=1 https://github.com/leanEthereum/leanVM.git "$(node -p 'require("./catalogue.json").upstream.commit')"
-git -C "$vm" checkout -q --detach FETCH_HEAD
-"$vm/formal/lean_vm/scripts/export-verifier-fixtures-rust.sh" "$work/cases"
-node tests/vectors.mjs "$vm" "$work/cases"
+./ltp test field-k.add
+./ltp test field-k
+./ltp test --all
+./ltp test --all --extended
 ```
 
-The reference workflow runs the Rust comparison. Recheck proofs also runs `bash tests/execution.sh --replay <bundle-directory>` on PRs and main as soon as the replayed verifier exports `verify_execution`. It checks the revision, digests and imported providers against their own replays. A proved `verifier.execution` requires the export and bindings for every loaded module. A mismatch blocks the check and publication of proof credit. Before the export exists, the candidate step is skipped. Set `LEAN_VERIFY` to the pinned `leanvm-verify` executable to compare Lean verdicts. For broader coverage run the exporter with `--corpus` and a fresh directory. Keep generated files outside the repo.
+A missing implementation prints **reference only**. This checks reference inputs and known answers and earns no credit. With a module present, a named milestone requires its export. A target run checks all available registered exports. CI requires every proved export and rejects unknown exports. Check the output to see which operations actually ran Wasm.
 
-Supply a module exporting `verify_execution` to test Wasm. Append one `target-id=path.wasm` argument per imported provider, including transitive imports. Omit those arguments for a self-contained verifier.
+Local runs assemble the working WAT. Pass `--module verifier=verifier.wasm` and repeat `--module target-id=path.wasm` for imported providers to test specific binaries. Use `--cases DIR` to reuse exported execution fixtures. In CI, `--replay DIR` consumes the exact bundle produced by the proof checker, checking revision, hashes and provider identity. Module overrides cannot be combined with replay. Wasm traps, fuel exhaustion and output discrepancies fail the suite. The harness writes failing Wasm comparisons to `tests/target/failures/counterexample.json` with inputs as byte arrays, expected and actual output, upstream pin and module hashes.
+
+## Coverage
+
+| Run | Components | Execution verifier |
+| --- | --- | --- |
+| Local | Examples, selected deterministic families and up to 128 seeded inputs | `--all` or `verifier` runs the fixed upstream guests and five mutations per guest |
+| PR and main | `--ci` runs each scope's full sample budget, harness regressions and upstream verifier unit tests | Same fixed corpus, full byte comparison when the entry point is available |
+| Nightly | `--extended` runs ten times each sample budget | Upstream `--corpus` and additional proof bit flips |
+| Release | All catalogue proofs required on the replay revision | Extended corpus plus Lean verdict comparison and upstream structured differential fuzzing |
+
+The execution inputs are `bytecode.bin` (little-endian u64 words), `public_input.bin` (32 bytes) and `proof.bin` from leanVM's `formal/lean_vm/scripts/export-verifier-fixtures-rust.sh`. Each case compares program preparation and checked `verify_execution` through the full summary or rejection category. Lean compares acceptance only.
+
+To include Lean, build `lake build leanvm-verify` in the pinned checkout's `formal/lean_vm` and set `LEAN_VERIFY` to the absolute path of `.lake/build/bin/leanvm-verify`. Extended runs with Lean use upstream `scripts/fuzz-verifier.py` with seed 1 and 250 cases per fixture. Its batch interface sends the same structured and random mutations through the Rust harness and any linked Wasm candidate. Crashes and missing verdicts fail. For release, download the proof replay bundle from a successful full replay at HEAD and run
 
 ```sh
-node tests/vectors.mjs "$vm" "$work/cases" verifier.wasm
+LEAN_VERIFY=/absolute/path/to/leanvm-verify ./ltp test --all --release --replay /path/to/proof-replay-bundle
 ```
+
+## Registering a scope
+
+Contributors supply `adapter.rs` and `fixtures.json` alongside the contract and registry. See [Field K](../targets/field-k/adapter.rs). Each adapter exports an `ADAPTER` with two functions. `reference` converts byte arrays to upstream types, calls upstream Rust and encodes the answer. `vectors` exposes pinned upstream known answers. Use a public enclosing operation if an internal function is inaccessible. Keep protocol algorithms out of adapters. Review this executable code before running unfamiliar scopes.
+
+The coverage plan has one entry per milestone. Give its upstream binding, export, ABI, examples, generator names, seed and sample count. For `i64` use 16 hexadecimal digits per word, most significant digit first. For `buffers` use hexadecimal strings in wire order. Include positive, boundary and negative examples. Use a real rejection when possible or a `forbidden` result for a total function. Expected outputs are computed upstream. An optional `expected` checks an independent known answer too.
+
+Generator names belong to this harness. `upstream` requests vectors from the adapter, `basis-pairs` covers all 4,096 ordered pairs of single-bit words, `corners` combines extreme scalar operands and `seeded` derives reproducible bytes of the first example's shape from SHA-256 of the seed and indices. Set samples to zero when omitting `seeded`. Choose generators that fit the operation. No workflow changes or shell commands in fixture files are needed.
 
 ## Wasm ABI v1
 
@@ -29,11 +45,11 @@ node tests/vectors.mjs "$vm" "$work/cases" verifier.wasm
 - **Buffers.** Pass read-only inputs first, then output and scratch. Each region is a pair of unsigned i32 byte offset and byte length. Require eight-byte aligned starts, disjoint regions and widened bounds checks before access. The exclusive end may equal 2^32. Offset zero is valid. A single length is at most 2^32 − 1. The caller owns all storage. Write only inside output and scratch, pass bounded subregions to callees and retain no pointers. Encode words little-endian and field limbs in ascending coefficient order.
 - **Returns.** Buffer functions return a nonnegative i32 count of output bytes, -1 for insufficient resources or -2 for invalid regions. Protocol rejection is encoded in output. Both negative results and traps fail a conformance case.
 
-The entry point `verify_execution` takes five pairs in order for program, public input, proof, output and scratch. The runner reserves 8 MiB for output and gives the remaining space after output to scratch. Inputs, output and workspace must fit together. Run `node --test tests/abi.test.mjs` with wasm-tools to check linking and access at address 0xffffffff. Runtime checks complement each component’s formal memory and import obligations.
+The entry point `verify_execution` takes five pairs in order for program, public input, proof, output and scratch. The runner reserves 8 MiB for output and gives the remaining space after output to scratch. Inputs, output and workspace must fit together. Run `./ltp test --all --ci` to check linking and access at address 0xffffffff. Runtime checks complement each component’s formal memory and import obligations.
 
 ## Execution result
 
-[oracle.rs](oracle.rs) defines the comparison encoding. Integers are little-endian, counts and offsets are u32, vectors are count-prefixed, and E is three u64 limbs.
+[execution.rs](src/execution.rs) defines the comparison encoding. Integers are little-endian, counts and offsets are u32, vectors are count-prefixed, and E is three u64 limbs.
 
 - Byte 1 followed by the Rust error variant in UTF-8 indicates rejection, including its layer index when present. Framing errors use `BytecodeLength` or `PublicInputLength`.
 - Byte 0 precedes log memory, table rows (vector of u64), log inverse rate, bytecode point (vector of E), Keccak scalar start and exclusive end, scalars (vector of E) and openings (vector of path vectors). Each path contains the u64 leaf index, leaf words (vector of u64) and siblings (vector of 32-byte digests).

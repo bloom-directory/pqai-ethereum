@@ -1,0 +1,22 @@
+[package]
+name = "pqai-tests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tempfile = "3"
+verifier = { path = "reference" }
+wasmtime = { version = "46", default-features = false, features = ["runtime", "cranelift", "std", "anyhow"] }
+wasmparser = "0.251"
+wat = "1"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package.verifier]
+opt-level = 3

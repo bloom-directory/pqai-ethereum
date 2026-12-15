@@ -1,4 +1,4 @@
-"""Review fixture provenance and coverage without executing contributor commands."""
+"""Validate the coverage plan. Only the Rust harness executes a reference binding."""
 import json
 import unittest
 
@@ -7,33 +7,46 @@ from catalogue import ROOT, require
 
 
 def validate(data, ids):
-    for field in ("reference", "command"):
-        require(isinstance(data.get(field), str) and data[field].strip(), f"Missing {field}")
-    require(data["cases"].keys() == set(ids), "Fixture IDs must match registered milestones")
-    kinds = {"positive", "negative", "boundary"}
-    for key, cases in data["cases"].items():
-        require({case["kind"] for case in cases} == kinds, f"{key}: need positive, negative and boundary cases")
+    require(data.keys() == set(ids), "Fixture IDs must match registered milestones")
+    exports = set()
+    for key, plan in data.items():
+        for field in ("reference", "export"):
+            require(isinstance(plan.get(field), str) and plan[field].strip(), f"{key}: missing {field}")
+        require(plan["export"] not in exports, f"{key}: duplicate export")
+        exports.add(plan["export"])
+        require(plan.get("abi") in ("i64", "buffers"), f"{key}: unknown ABI")
+        require(type(plan.get("seed")) is int and 0 <= plan["seed"] < 2**64, f"{key}: invalid seed")
+        require(type(plan.get("samples")) is int and plan["samples"] >= 0, f"{key}: invalid samples")
+        generators = plan.get("generators")
+        require(isinstance(generators, list) and len(generators) == len(set(generators)) and
+                set(generators) <= {"upstream", "basis-pairs", "corners", "seeded"}, f"{key}: generators")
+        require(("seeded" in generators) == (plan["samples"] > 0), f"{key}: inconsistent sample budget")
+        cases = plan.get("examples", [])
+        require({c["kind"] for c in cases} == {"positive", "negative", "boundary"},
+                f"{key}: need positive, negative and boundary cases")
         for case in cases:
-            require(case.get("input") is not None and case.get("expected") is not None,
-                    f"{key}: need explicit input and expected result")
+            require(isinstance(case.get("input"), list) and all(isinstance(i, str) for i in case["input"]),
+                    f"{key}: need input buffers")
             if "forbidden" in case:
-                require(case["kind"] == "negative" and case["forbidden"] is not None and
-                        case["expected"] != case["forbidden"], f"{key}: invalid counterexample")
+                require(case["kind"] == "negative" and isinstance(case["forbidden"], str) and
+                        case.get("expected") != case["forbidden"], f"{key}: invalid counterexample")
 
 
 class FixtureTests(unittest.TestCase):
     def test_registered_fixtures(self):
         for name, target in load_config(ROOT)["targets"].items():
             with self.subTest(name=name):
-                path = regular_file(ROOT / "targets" / name / "fixtures.json")
-                validate(json.loads(path.read_text()), [m["id"] for m in target["milestones"]])
+                folder = ROOT / "targets" / name
+                regular_file(folder / "adapter.rs")
+                validate(json.loads(regular_file(folder / "fixtures.json").read_text()),
+                         [m["id"] for m in target["milestones"]])
 
     def test_missing_or_contradictory_evidence(self):
-        rows = [dict(kind=k, input=i, expected=0) for i, k in enumerate(("positive", "boundary", "negative"))]
-        data = dict(reference="spec", command="check", cases={"sample.size": rows})
-        validate(data, ["sample.size"])
-        for bad in [dict(data, reference=""), dict(data, command=" "), dict(data, cases={}),
-                    dict(data, cases={"sample.size": rows[:2]}),
-                    dict(data, cases={"sample.size": [*rows[:2], dict(rows[2], forbidden=0)]})]:
+        rows = [dict(kind=k, input=["00"]) for k in ("positive", "boundary", "negative")]
+        data = dict(reference="sample", export="size", abi="buffers", generators=[], seed=1, samples=0, examples=rows)
+        validate({"sample.size": data}, ["sample.size"])
+        for bad in [dict(reference=""), dict(export=" "), dict(abi="other"), dict(samples=3),
+                    dict(generators=["command"]), dict(examples=rows[:2]),
+                    dict(examples=[*rows[:2], dict(rows[2], expected="00", forbidden="00")])]:
             with self.subTest(data=bad), self.assertRaises(ValueError):
-                validate(bad, ["sample.size"])
+                validate({"sample.size": dict(data, **bad)}, ["sample.size"])

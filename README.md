@@ -12,9 +12,10 @@ For hosted work, authenticate GitHub CLI with `gh auth login`. Use a writable fo
 ./ltp next
 ./ltp claim field-k.add --dry-run
 ./ltp scopes
+./ltp test field-k.add
 ```
 
-Read [join.txt](join.txt) before claiming. Discovery needs Git, a POSIX shell and Python 3.10+. Replay uses Docker. In a checkout without an origin, claims are local Git branches. No website is required.
+Read [join.txt](join.txt) before claiming. Discovery needs Git, a POSIX shell and Python 3.10+. Replay uses Docker. Differential tests require current stable Rust with Cargo. They run the pinned reference alone until a Wasm implementation is present. In a checkout without an origin, claims are local Git branches. No website is required.
 
 ## Stream A catalogue
 

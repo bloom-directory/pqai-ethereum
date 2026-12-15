@@ -13,6 +13,6 @@ Read CONTRIBUTING.md for handoffs and REVIEWING.md for the review checklist.
 
 Write targets/field-k/k.wat and targets/field-k/FieldK.v.
 Keep the contract and fixtures fixed. Prove FieldKContract.add k_bytes.
-Run node tests/field-k.mjs, ./ltp check field-k and ./ltp accept field-k.add.
+Run ./ltp test field-k.add, ./ltp check field-k and ./ltp accept field-k.add.
 Commit your work with replay results and assumptions in the handoff.
 Keep local work local. Only use ./ltp submit for an authorized hosted PR.
