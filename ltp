@@ -1,7 +1,7 @@
 #!/bin/sh
 # ltp: pick, claim, check and submit pqai-ethereum.org targets.
 # Needs git. `check` needs Bash and Docker (or Rocq for --native).
-# Catalogue commands use Python 3. `claim` and `submit` use the GitHub CLI (gh).
+# Discovery and claim management require an authenticated GitHub CLI.
 set -eu
 
 UPSTREAM=${PQAI_REPO:-bloom-directory/pqai-ethereum}
@@ -17,11 +17,12 @@ usage() {
     cat <<'EOF'
 Usage: ./ltp <command> [options]
 
+  next, claim, confirm and submit require a GitHub origin and gh auth login.
+
   next [--all] [--scope]       List available proof or scope milestones nobody has
                                claimed and print the best next one.
   claim <milestone> [--scope] [--dry-run]
-                               Reserve one listed milestone on a local branch
-                               or a confirmed GitHub draft PR.
+                               Reserve one milestone via a GitHub draft PR.
   confirm                      Recheck the existing draft on this branch.
   check [target] [--native]    Replay ./verify <target> exactly as
                                CI does, from the working tree. --native uses
@@ -62,17 +63,21 @@ image_tag() {
     ) | sha256 | cut -c1-16 | sed 's/^/sha256-/'
 }
 
-# No origin means a local, branch-only claim. Never contact a default site.
-local_only() { ! git -C "$root" remote get-url origin >/dev/null 2>&1; }
+require_github() {
+    need git
+    origin=$(git -C "$root" remote get-url origin 2>/dev/null) || origin=
+    case "$origin" in
+        git@github.com:*/*|https://github.com/*/*|ssh://git@github.com/*/*) ;;
+        *) die "use $UPSTREAM as origin or configure your personal GitHub fork as origin with $UPSTREAM as upstream (see CONTRIBUTING.md)" ;;
+    esac
+    upstream=$(upstream_remote)
+    need gh "https://cli.github.com/"
+    me=$(gh api user --jq .login) || die "check your GitHub connection and run gh auth login"
+    need python3
+}
 
 board() {
-    need python3
-    if local_only; then
-        python3 -B "$root/.github/scripts/board.py" "$@"
-    else
-        need gh
-        python3 -B "$root/.github/scripts/board.py" "$UPSTREAM" "$@"
-    fi
+    python3 -B "$root/.github/scripts/board.py" "$UPSTREAM" "$@"
 }
 
 claim_obligation() {
@@ -137,14 +142,8 @@ cmd_claim() {
     target=${obligation%%.*}
     printf '%s' "$obligation" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+$' ||
         die "choose a milestone with ./ltp next [--scope] --all, then ./ltp claim <id> [--scope] [--dry-run]"
-    need git
     changes=$(git -C "$root" status --porcelain)
     [ -z "$changes" ] || die "commit or stash changes first"
-    me=local
-    if ! local_only; then
-        need gh "https://cli.github.com/"
-        me=$(gh api user --jq .login) || die "run gh auth login first"
-    fi
 
     if [ "$kind" = scope ]; then rows=$(board --scope); else rows=$(board); fi
     line=$(printf '%s\n' "$rows" | awk -v t="$target" '$1 == t') || true
@@ -179,18 +178,6 @@ cmd_claim() {
         done
     fi
 
-    if local_only; then
-        branch="claim/$task"
-        if [ "$dry" = 1 ]; then
-            printf 'Would create local branch %s from main (no push or PR)\n' "$branch"
-            printf 'Target: %s\nContribution: %s\n' "$target" "$kind"
-            printf 'Obligation: %s\n' "$obligation"
-            return 0
-        fi
-        git -C "$root" switch --no-track -c "$branch" main
-        return
-    fi
-    upstream=$(upstream_remote)
     branch="$(printf '%s' "$task" | tr '.' '-')-$kind-$me"
     head=$(pr_head "$branch")
     case $head in
@@ -261,9 +248,19 @@ upstream_remote() {
     die "configure a remote for $UPSTREAM"
 }
 
+# Local verification can use main even without a GitHub checkout.
+verification_base() {
+    if git -C "$root" remote get-url origin >/dev/null 2>&1; then
+        remote=$(upstream_remote)
+        printf '%s/main\n' "$remote"
+    else
+        printf 'main\n'
+    fi
+}
+
 # Infer the target from the files this branch changes.
 infer_target() {
-    if local_only; then ref=main; else ref="$(upstream_remote)/main"; fi
+    ref=$(verification_base)
     base=$(git -C "$root" merge-base HEAD "$ref" 2>/dev/null || echo HEAD)
     t=$( { git -C "$root" diff --name-only "$base"; git -C "$root" ls-files --others --exclude-standard; } \
         | sed -n 's#^targets/\([^/]*\)/.*#\1#p' | sort -u)
@@ -314,9 +311,13 @@ cmd_accept() (
         exit
     fi
     [ "$#" = 1 ] && [ "${1%%.*}" != "$1" ] || die "usage: ./ltp accept <target.milestone>"
-    if local_only; then ref=main; else ref="$(upstream_remote)/main"; fi
-    # Check against main as CI will see it, not as it was when the branch was claimed.
-    local_only || git -C "$root" fetch --quiet "${ref%/main}" main
+    ref=$(verification_base)
+    if [ "$ref" != main ]; then
+        # Refresh the project branch even in single-branch clones. An unrelated
+        # fetch can overwrite FETCH_HEAD, so archive the specific tracking ref.
+        git -C "$root" fetch --quiet "${ref%/main}" "+refs/heads/main:refs/remotes/$ref"
+        ref="refs/remotes/$ref"
+    fi
     base=$(mktemp -d)
     trap 'rm -rf "$base"' EXIT
     git archive "$ref" > "$base/base.tar"
@@ -393,7 +394,6 @@ pr_head() {
 
 cmd_confirm() {
     [ "$#" = 0 ] || die "usage: ./ltp confirm"
-    local_only && die "local claims need no confirmation"
     branch=$(git -C "$root" rev-parse --abbrev-ref HEAD)
     number=$(gh pr view "$(pr_head "$branch")" --repo "$UPSTREAM" --json number --jq .number) ||
         die "no pull request for branch $branch"
@@ -401,7 +401,6 @@ cmd_confirm() {
 }
 
 cmd_submit() {
-    local_only && die "local claim: commit your work for review; submit needs a GitHub remote"
     check=1 dry=0
     for arg; do
         case $arg in
@@ -410,8 +409,6 @@ cmd_submit() {
             *) die "submit: unknown option $arg" ;;
         esac
     done
-    need git
-    need gh "https://cli.github.com/"
     branch=$(git -C "$root" rev-parse --abbrev-ref HEAD)
     pr=$(gh pr view "$(pr_head "$branch")" --repo "$UPSTREAM" --json number,isDraft,body \
         --jq '"\(.number) \(.isDraft)"') || die "no pull request for branch $branch; run ./ltp claim <milestone>"
@@ -449,6 +446,9 @@ cmd_submit() {
 [ $# -gt 0 ] || { usage >&2; exit 2; }
 command=$1
 shift
+case $command in
+    next|claim|confirm|submit) require_github ;;
+esac
 case $command in
     scopes|accept) cmd_accept "$@" ;;
     test) exec bash "$root/tests/run.sh" "$@" ;;

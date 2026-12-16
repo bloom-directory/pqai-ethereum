@@ -5,7 +5,7 @@ You are helping a person contribute to an independent WebAssembly verifier for
 leanVM execution proofs. The goal is to prove its exact bytes correct in Rocq.
 
 BEFORE YOU PUBLISH ANYTHING
-With an origin, claiming a milestone opens a public draft pull request from the person's GitHub
+Claiming a milestone opens a public draft pull request from the person's GitHub
 account. Tell them which milestone you want and what you will do, then wait for
 a clear yes. The same applies to ./ltp submit.
 
@@ -17,10 +17,12 @@ If you need a checkout, ask before creating a personal fork:
   gh repo fork bloom-directory/pqai-ethereum --clone
   cd pqai-ethereum
 
-Use your personal fork as origin and the project as upstream. Follow
-CONTRIBUTING.md to sync main before claiming. Organisation forks are rejected.
-With no origin, claims are local branches with no expiry. Keep work local,
-skip hosted CI and submission, and leave a handoff for review.
+Use your personal fork as origin and the project as upstream. Organisation
+forks are rejected. With project write access, you can use the project as
+origin without a separate upstream. Follow CONTRIBUTING.md to sync main
+before claiming.
+Discovery and claims require GitHub, even for a dry run. If the remote or
+authentication is missing, stop and ask the person to finish setup.
 Read README.md, CONTRIBUTING.md and REVIEWING.md.
 
 2. CHOOSE ONE MILESTONE
@@ -38,10 +40,7 @@ used.
 For a scope, include --scope in both commands. After approval, repeat the
 command without --dry-run.
 
-Without an origin, start step 4 as soon as the local claim branch is created.
-Local claims need no CI confirmation and do not expire.
-
-With an origin, the command opens a draft PR. Wait for CI to add the label
+The command opens a draft PR. Wait for CI to add the label
 claim:proof:<id> or claim:scope:<id> before starting. If another draft wins,
 close yours and pick another milestone. Drafts expire after 48 hours without
 a push or PR comment from their author. If confirmation times out, wait for
@@ -56,10 +55,7 @@ the contract, registry or fixtures, and do not add axioms or admitted proofs.
 A scope follows "Scope an implementation" in CONTRIBUTING.md.
 
 5. FINISH AND SUBMIT
-Commit your work on the claim branch. Without an origin, leave a local handoff
-with your results and any remaining work, then stop here.
-
-With an origin, ./ltp submit refuses uncommitted changes.
+Commit your work on the claim branch. ./ltp submit refuses uncommitted changes.
 Fill in the Scope and Replay sections of the draft pull request with commands,
 results and assumptions. Be honest about what failed or was not run.
 Show the person the result and ask again. After a clear yes:

@@ -2,11 +2,21 @@
 
 ## Claim a milestone
 
+Discovery, claiming, confirmation and submission require a GitHub remote and an authenticated GitHub CLI, including dry runs. Sign in with `gh auth login`. For a new personal fork, run these commands.
+
+```sh
+gh repo fork bloom-directory/pqai-ethereum --clone
+cd pqai-ethereum
+git remote -v
+```
+
+Use your personal fork as `origin` and the project as `upstream`. For an existing clone, check the remotes before adding missing ones with `git remote add origin https://github.com/YOUR-LOGIN/pqai-ethereum.git` and `git remote add upstream https://github.com/bloom-directory/pqai-ethereum.git`. Organisation-owned forks are rejected before a push. Contributors with write access can use the project directly as `origin`. Set `PQAI_REPO=owner/repo` for another upstream.
+
+Sync with `git fetch upstream main`, `git switch main` and `git merge --ff-only upstream/main`. Use `origin` instead for a direct clone. Discovery and claims require HEAD at the checked revision with a clean registry. Claiming also requires a fully clean working tree. If the report is pending or failed, inspect Recheck proofs before retrying.
+
 Run `./ltp next --all` for proofs or `./ltp next --scope --all` for scopes and read the target files. Use the selected milestone as `<id>` and the part before the dot as `<target>`. The registry uses hyphenated target IDs and dotted milestone IDs. Reserve exactly one dotted milestone per PR. Other milestones in the same directory stay available. Coordinate changes to shared files with their authors.
 
-With no origin, `./ltp claim <id>` creates a branch from local main. Branches under `claim/` reserve work across this repository’s worktrees. Keep the branch until review or handoff. Removing or renaming it releases the reservation. Local mode has no timed expiry or cross-clone synchronization and reads registered scopes without hosted proof credit. Check the replay before starting work on a previously implemented target.
-
-With an origin, the CLI uses authenticated GitHub CLI and defaults to `bloom-directory/pqai-ethereum`. Set `PQAI_REPO=owner/repo` for another upstream. Configure origin as your writable personal fork or the project itself and add an upstream remote for a fork. For a fork, run `git fetch upstream main` then `git switch main` and `git merge --ff-only upstream/main`. Use `origin` instead for a direct clone. Hosted discovery and claims require HEAD at the checked revision with a clean registry. Claiming also requires a fully clean working tree. Organisation-owned forks are rejected before a push. If the report is pending or failed, inspect Recheck proofs before retrying. A scope claim is available only before registration. The CLI reads open PRs and the main revision’s Milestone replay check. Run `./ltp claim <id>` for a proof or add `--scope` for a scope. Wait for CI to confirm the draft with `claim:<kind>:<id>` before starting. Among simultaneous eligible claims, the lowest PR number wins. A confirmed owner keeps priority. Close a losing `claim-conflict` PR and choose another milestone. If the CLI times out, wait for main replay and run `./ltp confirm` on the same branch. This waits for the existing draft without pushing or opening a second PR. If Review submission failed while waiting for ownership, edit the PR description after confirmation to trigger a fresh review. Keep the claim fields fixed. Both `./ltp submit` and CI recheck ownership.
+The CLI reads open PRs and the main revision’s Milestone replay check. Run `./ltp claim <id>` for a proof or add `--scope` for a scope. Wait for CI to confirm the draft with `claim:<kind>:<id>` before starting. Among simultaneous eligible claims, the lowest PR number wins. A confirmed owner keeps priority. Close a losing `claim-conflict` PR and choose another milestone. If the CLI times out, wait for main replay and run `./ltp confirm` on the same branch. This waits for the existing draft without pushing or opening a second PR. If Review submission failed while waiting for ownership, edit the PR description after confirmation to trigger a fresh review. Keep the claim fields fixed. Both `./ltp submit` and CI recheck ownership.
 
 Drafts expire after **48 hours** without a push to the PR branch or a new PR conversation comment by the claimant. GitHub timestamps the author’s push through the Claim leases synchronization run. Local Git commit dates and other people’s comments do not renew the claim. CI reconciles claims on PR activity, after successful main replay and hourly. Once labelled `claim-expired`, a draft may renew on new activity only if the milestone is still free. Wait for confirmation again. Ready PRs do not expire. Closing a PR releases its claim.
 
@@ -21,6 +31,8 @@ Model: <model>
 ```
 
 ## Replay
+
+With a GitHub remote, `./ltp accept` fetches the project’s current `main` before checking the proof. It uses `upstream` for a personal fork or `origin` for a direct clone. If the fetch fails, acceptance stops. In a checkout without `origin`, target inference and `./ltp accept` use local `main` as the base. Local checks do not reserve milestones or grant credit.
 
 Use Docker with linux/amd64 support, current stable Rust and Cargo for tests, and wasm-tools 1.252.0 for native replay. The checker image tag hashes [.github/proof-toolchain](.github/proof-toolchain/Dockerfile). The CLI can reuse a cached Left to Prove image with that tag, pull the project image or build locally. LTP_IMAGE selects an explicit local image.
 
@@ -38,9 +50,9 @@ For native replay, install the Dockerfile versions, build the listed WasmCert ta
 
 ## Submit or hand off
 
-Keep proof changes under the target directory. Preserve existing proofs. Do not edit trusted inputs or fixtures to pass. Use the exact milestone theorem type and avoid the headline name in proof code. No admissions, new axioms or unreviewed assumptions. Record the commands, results, assumptions, artifact hash, timing and contributors. Commit locally for review. For hosted work, fill in the draft and use `./ltp submit` to push and request review. Both submission and its dry run use `./ltp accept <id>` for the claimed proof before rechecking ownership.
+Keep proof changes under the target directory. Preserve existing proofs. Do not edit trusted inputs or fixtures to pass. Use the exact milestone theorem type and avoid the headline name in proof code. No admissions, new axioms or unreviewed assumptions. Record the commands, results, assumptions, artifact hash, timing and contributors. Commit locally for review. Fill in the draft and use `./ltp submit` to push and request review. Both submission and its dry run use `./ltp accept <id>` for the claimed proof before rechecking ownership.
 
-To release partial work, commit it and leave a handoff in the draft with the ID, branch and SHA, completed work, reproduction commands, first failing goal or error, next step and contributor credits. Close the draft to release the claim. For local work, share the commit and rename the branch outside `claim/`.
+To release partial work, commit it and leave a handoff in the draft with the ID, branch and SHA, completed work, reproduction commands, first failing goal or error, next step and contributor credits. Close the draft to release the claim.
 
 To take over, check `./ltp next --all` and the previous draft. Wait for closure or expiry. Link the old PR from the new claim and wait for CI confirmation. Start from current main, bring over useful commits with attribution, rerun the checks and record any remaining gaps. An expired claim transfers no proof credit.
 
