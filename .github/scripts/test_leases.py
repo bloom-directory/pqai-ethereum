@@ -66,6 +66,13 @@ class LeaseTests(unittest.TestCase):
         self.api.side_effect = ["[]", json.dumps([[], [commit]])]
         self.assertFalse(leases.idle("org/repo", p, cutoff))
 
+    def test_commit_dates_ahead_of_now_are_not_activity(self):
+        cutoff = NOW - leases.LEASE
+        for ahead, expected in [(timedelta(minutes=1), False), (timedelta(days=1), True)]:
+            commit = dict(commit=dict(committer=dict(date=(NOW + ahead).isoformat())))
+            self.api.side_effect = ["[]", json.dumps([[commit]])]
+            self.assertEqual(leases.idle("org/repo", pull(1, days=2), cutoff), expected)
+
     def test_idle_draft_released_and_late_activity_cannot_displace_successor(self):
         old = pull(1, tags=[MARK], days=3)
         self.api.side_effect = lambda repo, path, *args: json.dumps(old) if path == "pulls/1" else "[]"
