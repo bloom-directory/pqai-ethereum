@@ -36,10 +36,15 @@ Name the agent and model you are, because this is how the work is credited.
 Write unknown if you can’t tell the model. Leave both unset only if no AI was
 used.
 For a scope, include --scope in both commands. After approval, repeat the
-command without --dry-run. With an origin, this opens the draft.
-Wait for CI to add the label claim:proof:<id> or claim:scope:<id> before you
-start. If another draft wins, close yours and pick another milestone.
-A draft with no commit or human comment for 48 hours expires.
+command without --dry-run.
+
+Without an origin, start step 4 as soon as the local claim branch is created.
+Local claims need no CI confirmation and do not expire.
+
+With an origin, the command opens a draft PR. Wait for CI to add the label
+claim:proof:<id> or claim:scope:<id> before starting. If another draft wins,
+close yours and pick another milestone. Drafts expire after 48 hours without
+a commit or human comment.
 
 4. DO THE WORK
 A proof needs a .wat module and a .v proof under targets/<target>/. Do not edit
@@ -50,7 +55,10 @@ the contract, registry or fixtures, and do not add axioms or admitted proofs.
 A scope follows "Scope an implementation" in CONTRIBUTING.md.
 
 5. FINISH AND SUBMIT
-Commit your work on the claim branch. ./ltp submit refuses uncommitted changes.
+Commit your work on the claim branch. Without an origin, leave a local handoff
+with your results and any remaining work, then stop here.
+
+With an origin, ./ltp submit refuses uncommitted changes.
 Fill in the Scope and Replay sections of the draft pull request with commands,
 results and assumptions. Be honest about what failed or was not run.
 Show the person the result and ask again. After a clear yes:
