@@ -17,7 +17,7 @@ Replace `<id>` with a dotted milestone from the list. Preview a proof with `./lt
 
 For a completed example, see [**field-k.add**](targets/field-k/FieldK.v). It proves that the Wasm export terminates with the correct sum. Addition in this field uses carry-less XOR instead of integer `i64.add`.
 
-Read [join.txt](join.txt) before claiming. Discovery needs Git, a POSIX shell and Python 3.10+. Replay uses Docker. Differential tests require current stable Rust with Cargo. They run the pinned reference alone until a Wasm implementation is present. In a checkout without an origin, claims are local Git branches. No website is required.
+Read [join.txt](join.txt) before claiming. Discovery needs Git, a POSIX shell and Python 3.11+. Replay uses Docker. Differential tests require current stable Rust with Cargo. They run the pinned reference alone until a Wasm implementation is present. In a checkout without an origin, claims are local Git branches. No website is required.
 
 ## From a claim to a validated verifier
 

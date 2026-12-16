@@ -10,6 +10,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 tempfile = "3"
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 verifier = { path = "reference" }
 components = { path = "components" }
 wasmtime = { version = "46", default-features = false, features = ["runtime", "cranelift", "std", "anyhow"] }

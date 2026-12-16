@@ -175,15 +175,6 @@ fn main() -> Result<()> {
             used.extend(c.hashes.keys().cloned());
         }
         if registered {
-            if opts.selection.contains('.') {
-                let plans: serde_json::Value =
-                    serde_json::from_slice(&fs::read(format!("targets/{id}/fixtures.json"))?)?;
-                ensure!(
-                    plans.get(&opts.selection).is_some(),
-                    "unregistered milestone {}",
-                    opts.selection
-                );
-            }
             cases::run(&opts, id, candidate.as_ref(), adapter(id))?;
             ran = true;
         }

@@ -34,33 +34,17 @@ def validate_scope(folder, changes):
     config = folder / "verify.conf"
     if config.is_symlink() or not config.is_file():
         sys.exit(f"A scope submission must provide {config}.")
-    scope_files = ("SPEC.md", "Contract.v", "fixtures.json", "milestones.json", "verify.conf", "adapter.rs")
+    scope_files = ("SPEC.md", "Contract.v", "target.toml", "verify.conf", "adapter.rs")
     allowed = {str(folder / name) for name in scope_files}
     for path in changes:
         if path not in allowed:
             sys.exit(f"A scope submission may only change {', '.join(scope_files)} in {folder}: {path}")
-    validate_milestone_statements(folder)
-
-
-def validate_milestone_statements(folder):
-    # Mirrors accept.py, so a scope submission learns about it before merge.
-    path = folder / "milestones.json"
-    if not path.is_file():
-        return
-    try:
-        milestones = json.loads(path.read_text())["milestones"]
-    except (ValueError, KeyError, TypeError):
-        sys.exit(f"Can't read {path}.")
-    for entry in milestones:
-        if isinstance(entry, dict) and entry.get("statement") == "accepted":
-            sys.exit(f"{path}: give {entry.get('id')} its own statement; "
-                     "`accepted` is the conjunction of the milestones.")
 
 
 def validate_proof_changes(folder, changes):
     # The acceptance check reads these from the base branch, so a proof
     # can't change what it's checked against.
-    for protected in ("Contract.v", "milestones.json", "verify.conf", "fixtures.json", "adapter.rs"):
+    for protected in ("Contract.v", "target.toml", "verify.conf", "adapter.rs"):
         if str(folder / protected) in changes:
             sys.exit(f"A proof submission must not change {folder}/{protected}. Use a scope submission.")
 
@@ -76,7 +60,7 @@ def validate_maintenance(pull, target, changes):
     if not any(
         path.startswith((".github/", "proof/"))
         or path in {"ltp", "verify", "catalogue.json"}
-        or (path.startswith("targets/") and Path(path).name in {"Contract.v", "milestones.json", "verify.conf"})
+        or (path.startswith("targets/") and Path(path).name in {"Contract.v", "target.toml", "verify.conf"})
         for path in changes
     ):
         sys.exit("Maintenance must touch a path covered by Recheck proofs.")

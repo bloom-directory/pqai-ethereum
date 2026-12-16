@@ -1,6 +1,5 @@
 """Replay a synthetic two-module lifecycle in a temporary registry."""
 from pathlib import Path
-import json
 import shutil
 import subprocess
 import sys
@@ -10,13 +9,14 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / ".github/scripts"))
 import accept
+from sample_tree import write_manifest
 
 
 def register(tree, name, config, entries):
     folder = tree / "targets" / name
     folder.mkdir(parents=True)
     (folder / "verify.conf").write_text(config)
-    (folder / "milestones.json").write_text(json.dumps({"milestones": entries}))
+    write_manifest(folder, entries)
     return folder
 
 
