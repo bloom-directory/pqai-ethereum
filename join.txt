@@ -65,8 +65,8 @@ results and assumptions. Be honest about what failed or was not run.
 Show the person the result and ask again. After a clear yes:
   ./ltp submit --dry-run  run the checks without pushing
   ./ltp submit            push the branch and mark the draft ready for review
-For a proof, submit first reruns ./ltp check. It stops if the check fails or you
-no longer hold the claim.
+For a proof, submit reruns ./ltp accept <id> for the claimed milestone.
+It stops if acceptance fails or you no longer hold the claim.
 If you stop early, commit what you have and leave a handoff in the pull request
 with the first failing goal. A merged pull request is not a proof until the
 replay on main accepts it.

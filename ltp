@@ -32,8 +32,9 @@ Usage: ./ltp <command> [options]
   scopes                       Compile contracts and check registered milestones.
   accept <target.milestone>    Check a proof against main and audit assumptions.
   submit [--no-check] [--dry-run]
-                               Push, check, and mark the draft pull request
-                               for this branch ready for review.
+                               Check the claimed proof before pushing and
+                               marking the draft ready. --no-check skips
+                               local replay only.
   image-tag                    Print the checker image tag for this tree.
 
 Environment:
@@ -424,11 +425,11 @@ cmd_submit() {
     if [ -n "$(git -C "$root" status --porcelain)" ]; then
         die "commit your changes first (git status is not clean)"
     fi
-    if [ "$check" = 1 ] && [ "$kind" = proof ]; then
-        "$root/ltp" check "$target"
-    fi
     if [ "$kind" != maintenance ]; then
         obligation=$(printf '%s\n' "$body" | awk '/^Obligation:/ {print $2}' | tr -d '\r')
+        if [ "$check" = 1 ] && [ "$kind" = proof ]; then
+            "$root/ltp" accept "$obligation"
+        fi
         python3 -B "$root/.github/scripts/claims.py" "$UPSTREAM" "$number" "$kind" "$obligation"
     fi
     if [ "$dry" = 1 ]; then
