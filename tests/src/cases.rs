@@ -1,6 +1,6 @@
 use crate::{Options, wasm::Candidate};
 use anyhow::{Context, Result, bail, ensure};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -22,7 +22,16 @@ pub struct Example {
     pub forbidden: Option<String>,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AbiError {
+    name: String,
+    regions: Vec<[u32; 2]>,
+    expected: i32,
+}
+
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Plan {
     reference: String,
     export: String,
@@ -33,6 +42,32 @@ pub struct Plan {
     #[serde(default)]
     corners: Vec<String>,
     examples: Vec<Example>,
+    #[serde(default)]
+    abi_errors: Vec<AbiError>,
+}
+
+impl Plan {
+    pub fn validate_errors(&self, arity: usize) -> Result<()> {
+        let mut names = BTreeSet::new();
+        for case in &self.abi_errors {
+            ensure!(self.abi == "buffers", "ABI error fixtures require buffers");
+            ensure!(
+                !case.name.trim().is_empty() && names.insert(&case.name),
+                "missing or duplicate ABI error name"
+            );
+            ensure!(
+                case.regions.len() == arity + 2,
+                "{}: expected input, output and scratch regions",
+                case.name
+            );
+            ensure!(
+                matches!(case.expected, -1 | -2),
+                "{}: invalid error status",
+                case.name
+            );
+        }
+        Ok(())
+    }
 }
 
 fn decode(text: &str, scalar: bool) -> Result<Vec<u8>> {
@@ -63,16 +98,21 @@ pub fn compare(
     if actual.as_deref().ok() == Some(expected) {
         return Ok(());
     }
-    let path = std::path::Path::new("tests/target/failures");
-    fs::create_dir_all(path)?;
     let report = serde_json::json!({"case":label,"upstream":opts.pin,"sha256":candidate.hashes,
         "export":export,"input":input,"expected":expected,"actual":actual.as_ref().ok(),
         "error":actual.as_ref().err().map(|e|format!("{e:#}"))});
+    save_failure(&report)?;
+    bail!("{label}: Wasm differs from upstream, see tests/target/failures/counterexample.json")
+}
+
+fn save_failure(report: &serde_json::Value) -> Result<()> {
+    let path = std::path::Path::new("tests/target/failures");
+    fs::create_dir_all(path)?;
     fs::write(
         path.join("counterexample.json"),
-        serde_json::to_vec(&report)?,
+        serde_json::to_vec(report)?,
     )?;
-    bail!("{label}: Wasm differs from upstream, see tests/target/failures/counterexample.json")
+    Ok(())
 }
 
 pub fn run(
@@ -143,6 +183,7 @@ pub fn run(
             .context("missing fixture examples")?
             .input
             .len();
+        p.validate_errors(arity)?;
         for generator in &p.generators {
             match generator.as_str() {
                 "upstream" => {
@@ -196,6 +237,25 @@ pub fn run(
             }
         }
         ensure!(count > 0);
+        if !p.abi_errors.is_empty() {
+            if let Some(c) = wasm {
+                for case in &p.abi_errors {
+                    if let Err(error) = c.check_error(&p.export, &case.regions, case.expected) {
+                        save_failure(&serde_json::json!({"case":id,"upstream":opts.pin,
+                            "sha256":c.hashes,"export":p.export,"abi_error":case,
+                            "error":format!("{error:#}")}))?;
+                        return Err(error)
+                            .with_context(|| format!("{id}: ABI error fixture {}", case.name));
+                    }
+                }
+                println!("{id}: {} ABI error cases, Wasm", p.abi_errors.len());
+            } else {
+                println!(
+                    "{id}: {} ABI error cases pending (no Wasm export)",
+                    p.abi_errors.len()
+                );
+            }
+        }
         println!(
             "{id}: {count} cases, Rust {}",
             if wasm.is_some() {

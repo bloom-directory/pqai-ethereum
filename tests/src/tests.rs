@@ -131,3 +131,64 @@ fn exact_replay_and_import_bindings() -> Result<()> {
     assert!(read(&doc).is_err());
     Ok(())
 }
+
+#[test]
+fn raw_abi_status_and_memory() -> Result<()> {
+    let module = |body: &str| {
+        let wat = format!(
+            r#"(module (import "env" "memory" (memory 65536 65536))
+            (func (export "probe") (param i32 i32 i32 i32 i32 i32) (result i32) {body}))"#
+        );
+        Candidate::load("provider", &graph(), |_| Ok(wat::parse_str(&wat)?))
+    };
+    let regions = [[u32::MAX - 7, 24], [16, 8], [32, 0]];
+    let correct = module("local.get 0 i32.const -8 i32.ne if unreachable end i32.const -2")?;
+    correct.check_error("probe", &regions, -2)?;
+    for (body, message) in [
+        ("i32.const -1", "got -1"),
+        ("i32.const 0", "got 0"),
+        ("unreachable", "unreachable"),
+        (
+            "i32.const -1 i32.const 0 i32.store8 i32.const -2",
+            "byte 4294967295",
+        ),
+        (
+            "i32.const 999999 i32.const 7 i32.store8 i32.const -2",
+            "byte 999999",
+        ),
+    ] {
+        let err = module(body)?
+            .check_error("probe", &regions, -2)
+            .unwrap_err();
+        assert!(format!("{err:#}").contains(message), "{err:#}");
+    }
+    let short = module("i32.const -1")?;
+    short.check_error("probe", &[[0, 24], [24, 8], [32, 0]], -1)?;
+    assert!(short.call("probe", &[vec![1; 24]], false).is_err());
+    Ok(())
+}
+
+#[test]
+fn abi_error_schema() -> Result<()> {
+    let plan = json!({
+        "abi":"buffers","reference":"example","export":"probe","generators":[],
+        "seed":0,"samples":0,"examples":[{"input":["00","01"]}],
+        "abi_errors":[{"name":"invalid","regions":[[0,1],[8,1],[16,8],[25,0]],"expected":-2}]
+    });
+    let check =
+        |doc| -> Result<()> { serde_json::from_value::<cases::Plan>(doc)?.validate_errors(2) };
+    check(plan.clone())?;
+    for (pointer, value) in [
+        ("/abi", json!("i64")),
+        ("/abi_errors/0/name", json!(" ")),
+        ("/abi_errors/0/expected", json!(0)),
+        ("/abi_errors/0/regions/0/0", json!(-1)),
+        ("/abi_errors/0/regions/1/1", json!(4294967296_u64)),
+        ("/abi_errors/0/regions", json!([[0, 1], [8, 1], [16, 8]])),
+    ] {
+        let mut bad = plan.clone();
+        *bad.pointer_mut(pointer).unwrap() = value;
+        assert!(check(bad).is_err(), "{pointer}");
+    }
+    Ok(())
+}
