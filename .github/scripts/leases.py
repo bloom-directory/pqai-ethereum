@@ -10,6 +10,7 @@ from catalogue import read_plan
 from claims import CONFLICT, EXPIRED, api, confirmation, labels, owners, reservation
 
 LEASE = timedelta(days=2)
+CLOCK_SKEW = timedelta(minutes=5)
 
 
 def when(timestamp):
@@ -26,7 +27,9 @@ def idle(repo, pull, cutoff):
     for comment in pages(f"issues/{number}/comments"):
         if comment["user"]["type"] == "User" and when(comment["created_at"]) > cutoff:
             return False
-    return not any(when(c["commit"]["committer"]["date"]) > cutoff
+    # Commit dates come from the contributor's clock. Ignore any ahead of now.
+    latest = cutoff + LEASE + CLOCK_SKEW
+    return not any(cutoff < when(c["commit"]["committer"]["date"]) <= latest
                    for c in pages(f"pulls/{number}/commits"))
 
 
