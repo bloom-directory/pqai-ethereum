@@ -2,89 +2,136 @@ use crate::{Options, wasm::Candidate};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-};
+use std::{collections::BTreeSet, fs};
 
 pub type Inputs = Vec<Vec<u8>>;
-
 type Reference = fn(&str, &[Vec<u8>]) -> Result<Vec<u8>>;
 pub struct Adapter {
     pub reference: Reference,
-    pub vectors: fn(&str) -> Result<Vec<Example>>,
+    pub cases: fn(&str, &mut Cases) -> Result<()>,
 }
 
 #[derive(Deserialize)]
-pub struct Example {
-    pub input: Vec<String>,
-    pub expected: Option<String>,
-    pub forbidden: Option<String>,
+struct Manifest {
+    schema: u32,
+    milestones: Vec<Milestone>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
+struct Milestone {
+    id: String,
+    export: Export,
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct AbiError {
+struct Export {
+    name: String,
+    abi: String,
+    inputs: usize,
+}
+
+#[derive(Serialize)]
+struct AbiError {
     name: String,
     regions: Vec<[u32; 2]>,
     expected: i32,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Plan {
-    reference: String,
-    export: String,
-    abi: String,
-    generators: Vec<String>,
-    seed: u64,
-    samples: usize,
-    #[serde(default)]
-    corners: Vec<String>,
-    examples: Vec<Example>,
-    #[serde(default)]
-    abi_errors: Vec<AbiError>,
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Positive,
+    Boundary,
+    Negative,
+    Generated,
 }
 
-impl Plan {
-    pub fn validate_errors(&self, arity: usize) -> Result<()> {
+pub enum Answer {
+    Upstream,
+    Known(Vec<u8>),
+    Forbidden(Vec<u8>),
+}
+
+pub struct Sample(pub usize);
+impl Sample {
+    pub fn bytes(&self, stream: usize, len: usize) -> Vec<u8> {
+        let mut buf = vec![0; len];
+        for (block, part) in buf.chunks_mut(32).enumerate() {
+            let hash = Sha256::digest(format!("1:{}:{stream}:{block}", self.0));
+            part.copy_from_slice(&hash[..part.len()]);
+        }
+        buf
+    }
+}
+
+type Check<'a> = dyn FnMut(Inputs, Answer) -> Result<()> + 'a;
+pub struct Cases<'a> {
+    check: &'a mut Check<'a>,
+    failed: bool,
+    budget: usize,
+    seen: BTreeSet<Kind>,
+    errors: Vec<AbiError>,
+}
+
+impl Cases<'_> {
+    pub fn example(&mut self, kind: Kind, inputs: Inputs, answer: Answer) -> Result<()> {
+        ensure!(
+            !matches!(answer, Answer::Forbidden(_)) || kind == Kind::Negative,
+            "only negative examples can forbid an answer"
+        );
+        // An adapter cannot discard a failed comparison and continue to a pass.
+        ensure!(!self.failed, "previous comparison failed");
+        self.failed = true;
+        (self.check)(inputs, answer)?;
+        self.failed = false;
+        self.seen.insert(kind);
+        Ok(())
+    }
+
+    pub fn seeded(&mut self, generate: impl Fn(Sample) -> Inputs) -> Result<()> {
+        for i in 0..self.budget {
+            self.example(Kind::Generated, generate(Sample(i)), Answer::Upstream)?;
+        }
+        Ok(())
+    }
+
+    pub fn abi_error(&mut self, name: &str, regions: impl Into<Vec<[u32; 2]>>, expected: i32) {
+        self.errors.push(AbiError {
+            name: name.into(),
+            regions: regions.into(),
+            expected,
+        });
+    }
+
+    fn validate(&self, export: &Export) -> Result<()> {
+        ensure!(!self.failed, "adapter discarded a failed comparison");
+        ensure!(
+            [Kind::Positive, Kind::Boundary, Kind::Negative]
+                .iter()
+                .all(|kind| self.seen.contains(kind)),
+            "need positive, boundary and negative examples"
+        );
         let mut names = BTreeSet::new();
-        for case in &self.abi_errors {
-            ensure!(self.abi == "buffers", "ABI error fixtures require buffers");
+        for case in &self.errors {
+            ensure!(export.abi == "buffers", "ABI errors require buffers");
             ensure!(
                 !case.name.trim().is_empty() && names.insert(&case.name),
                 "missing or duplicate ABI error name"
             );
             ensure!(
-                case.regions.len() == arity + 2,
+                case.regions.len() == export.inputs + 2,
                 "{}: expected input, output and scratch regions",
                 case.name
             );
             ensure!(
                 matches!(case.expected, -1 | -2),
-                "{}: invalid error status",
+                "{}: invalid ABI status",
                 case.name
             );
         }
         Ok(())
     }
 }
-
-fn decode(text: &str, scalar: bool) -> Result<Vec<u8>> {
-    ensure!(
-        text.is_ascii() && text.len().is_multiple_of(2),
-        "expected hexadecimal input"
-    );
-    if scalar {
-        ensure!(text.len() == 16, "expected 16 hex digits");
-        return Ok(u64::from_str_radix(text, 16)?.to_le_bytes().to_vec());
-    }
-    (0..text.len())
-        .step_by(2)
-        .map(|i| Ok(u8::from_str_radix(&text[i..i + 2], 16)?))
-        .collect()
-}
-
 pub fn compare(
     opts: &Options,
     label: &str,
@@ -121,138 +168,103 @@ pub fn run(
     candidate: Option<&Candidate>,
     adapter: Adapter,
 ) -> Result<()> {
-    let plans: BTreeMap<String, Plan> =
-        serde_json::from_slice(&fs::read(format!("targets/{name}/fixtures.json"))?)?;
-    let names: BTreeSet<_> = plans.values().map(|p| p.export.as_str()).collect();
-    ensure!(names.len() == plans.len(), "duplicate export in {name}");
+    let manifest: Manifest =
+        toml::from_str(&fs::read_to_string(format!("targets/{name}/target.toml"))?)?;
+    ensure!(
+        manifest.schema == 1 && !manifest.milestones.is_empty(),
+        "invalid target manifest"
+    );
+    let names: BTreeSet<_> = manifest
+        .milestones
+        .iter()
+        .map(|m| m.export.name.as_str())
+        .collect();
+    ensure!(
+        names.len() == manifest.milestones.len(),
+        "duplicate export in {name}"
+    );
     if let Some(c) = candidate {
-        c.validate_exports(&names, plans.values().all(|p| p.abi == "i64"))?;
+        c.validate_exports(
+            &names,
+            manifest.milestones.iter().all(|m| m.export.abi == "i64"),
+        )?;
     }
-    for (id, p) in plans {
+    let mut selected = false;
+    for Milestone { id, export } in manifest.milestones {
         if opts.selection.contains('.') && id != opts.selection {
             continue;
         }
-        let scalar = p.abi == "i64";
-        ensure!(scalar || p.abi == "buffers", "unknown ABI {}", p.abi);
-        let wasm = candidate.filter(|c| c.has(&p.export));
+        selected = true;
+        let scalar = export.abi == "i64";
+        ensure!(scalar || export.abi == "buffers", "unknown ABI {id}");
+        let wasm = candidate.filter(|c| c.has(&export.name));
         if opts.selection == id && candidate.is_some() || opts.proved(&id) {
             ensure!(wasm.is_some(), "missing export for {id}");
         }
         let mut count = 0;
-        let mut check =
-            |input: Inputs, expected: Option<&str>, forbidden: Option<&str>| -> Result<()> {
-                let answer = (adapter.reference)(&p.reference, &input)?;
-                if let Some(e) = expected {
-                    ensure!(
-                        answer == decode(e, scalar)?,
-                        "{id}: upstream known answer mismatch"
-                    )
-                }
-                if let Some(f) = forbidden {
-                    ensure!(
-                        answer != decode(f, scalar)?,
-                        "{id}: forbidden reference result"
-                    )
-                }
-                if let Some(c) = wasm {
-                    compare(
-                        opts,
-                        &format!("{id} seed {} case {count}", p.seed),
-                        c,
-                        &p.export,
-                        &input,
-                        &answer,
-                        scalar,
-                    )?;
-                }
-                count += 1;
-                Ok(())
-            };
-        let example =
-            |e: &Example| -> Result<Inputs> { e.input.iter().map(|x| decode(x, scalar)).collect() };
-        for row in &p.examples {
-            check(
-                example(row)?,
-                row.expected.as_deref(),
-                row.forbidden.as_deref(),
-            )?;
-        }
-        let arity = p
-            .examples
-            .first()
-            .context("missing fixture examples")?
-            .input
-            .len();
-        p.validate_errors(arity)?;
-        for generator in &p.generators {
-            match generator.as_str() {
-                "upstream" => {
-                    let rows = (adapter.vectors)(&p.reference)?;
-                    ensure!(!rows.is_empty(), "empty upstream suite {id}");
-                    for e in rows {
-                        check(example(&e)?, e.expected.as_deref(), e.forbidden.as_deref())?;
-                    }
-                }
-                "basis-pairs" | "corners" if scalar && arity == 2 => {
-                    let words: Vec<u64> = if generator == "basis-pairs" {
-                        (0..64).map(|i| 1 << i).collect()
-                    } else {
-                        ensure!(!p.corners.is_empty(), "{id}: missing corner values");
-                        p.corners
-                            .iter()
-                            .map(|s| u64::from_str_radix(s, 16))
-                            .collect::<Result<_, _>>()?
-                    };
-                    for a in &words {
-                        for b in &words {
-                            check(
-                                vec![a.to_le_bytes().to_vec(), b.to_le_bytes().to_vec()],
-                                None,
-                                None,
-                            )?;
-                        }
-                    }
-                }
-                "seeded" => {
-                    let n = if opts.extended {
-                        p.samples * 10
-                    } else if opts.ci {
-                        p.samples
-                    } else {
-                        p.samples.min(128)
-                    };
-                    let shape = example(&p.examples[0])?;
-                    for i in 0..n {
-                        let mut inputs = shape.clone();
-                        for (j, buf) in inputs.iter_mut().enumerate() {
-                            for (k, part) in buf.chunks_mut(32).enumerate() {
-                                let hash = Sha256::digest(format!("{}:{i}:{j}:{k}", p.seed));
-                                part.copy_from_slice(&hash[..part.len()]);
-                            }
-                        }
-                        check(inputs, None, None)?;
-                    }
-                }
-                _ => bail!("unsupported generator {generator} for {id}"),
+        let mut check = |inputs: Inputs, expected: Answer| -> Result<()> {
+            ensure!(inputs.len() == export.inputs, "{id}: wrong input count");
+            let answer = (adapter.reference)(&id, &inputs)?;
+            if scalar {
+                ensure!(
+                    inputs.iter().all(|buf| buf.len() == 8) && answer.len() == 8,
+                    "{id}: expected i64 words"
+                );
             }
-        }
-        ensure!(count > 0);
-        if !p.abi_errors.is_empty() {
+            match expected {
+                Answer::Known(value) => {
+                    ensure!(answer == value, "{id}: upstream known answer mismatch")
+                }
+                Answer::Forbidden(value) => {
+                    ensure!(answer != value, "{id}: forbidden reference result")
+                }
+                Answer::Upstream => (),
+            }
             if let Some(c) = wasm {
-                for case in &p.abi_errors {
-                    if let Err(error) = c.check_error(&p.export, &case.regions, case.expected) {
+                compare(
+                    opts,
+                    &format!("{id} seed 1 case {count}"),
+                    c,
+                    &export.name,
+                    &inputs,
+                    &answer,
+                    scalar,
+                )?;
+            }
+            count += 1;
+            Ok(())
+        };
+        let mut cases = Cases {
+            check: &mut check,
+            failed: false,
+            budget: if opts.extended {
+                100_000
+            } else if opts.ci {
+                10_000
+            } else {
+                128
+            },
+            seen: BTreeSet::new(),
+            errors: vec![],
+        };
+        (adapter.cases)(&id, &mut cases).with_context(|| format!("cases for {id}"))?;
+        cases.validate(&export)?;
+        if !cases.errors.is_empty() {
+            if let Some(c) = wasm {
+                for case in &cases.errors {
+                    if let Err(error) = c.check_error(&export.name, &case.regions, case.expected) {
                         save_failure(&serde_json::json!({"case":id,"upstream":opts.pin,
-                            "sha256":c.hashes,"export":p.export,"abi_error":case,
+                            "sha256":c.hashes,"export":export.name,"abi_error":case,
                             "error":format!("{error:#}")}))?;
                         return Err(error)
                             .with_context(|| format!("{id}: ABI error fixture {}", case.name));
                     }
                 }
-                println!("{id}: {} ABI error cases, Wasm", p.abi_errors.len());
+                println!("{id}: {} ABI error cases, Wasm", cases.errors.len());
             } else {
                 println!(
                     "{id}: {} ABI error cases pending (no Wasm export)",
-                    p.abi_errors.len()
+                    cases.errors.len()
                 );
             }
         }
@@ -265,5 +277,76 @@ pub fn run(
             }
         );
     }
+    ensure!(selected, "unregistered milestone {}", opts.selection);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coverage_and_abi_errors() -> Result<()> {
+        let mut cases = Cases {
+            check: &mut |_, _| Ok(()),
+            failed: false,
+            budget: 2,
+            seen: BTreeSet::new(),
+            errors: vec![],
+        };
+        let mut export = Export {
+            name: "probe".into(),
+            abi: "buffers".into(),
+            inputs: 1,
+        };
+        for kind in [Kind::Positive, Kind::Boundary, Kind::Negative] {
+            assert!(cases.validate(&export).is_err());
+            cases.example(kind, vec![vec![]], Answer::Upstream)?;
+        }
+        cases.validate(&export)?;
+        for (name, regions, status) in [("", 3, -1), ("bad", 2, -1), ("bad", 3, -3)] {
+            cases.abi_error(name, vec![[0, 0]; regions], status);
+            assert!(cases.validate(&export).is_err());
+            cases.errors.clear();
+        }
+        cases.abi_error("bad", [[0, 0]; 3], -2);
+        cases.validate(&export)?;
+        export.abi = "i64".into();
+        assert!(cases.validate(&export).is_err());
+        export.abi = "buffers".into();
+        cases.abi_error("bad", [[0, 0]; 3], -1);
+        assert!(cases.validate(&export).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn variable_shapes_and_propagation() -> Result<()> {
+        let mut lengths = vec![];
+        let mut record = |inputs: Inputs, _| {
+            lengths.push(inputs[0].len());
+            Ok(())
+        };
+        let mut cases = Cases {
+            check: &mut record,
+            failed: false,
+            budget: 3,
+            seen: BTreeSet::new(),
+            errors: vec![],
+        };
+        cases.seeded(|s| vec![s.bytes(0, s.0 * 19)])?;
+        assert_eq!(lengths, [0, 19, 38]);
+        let mut bad = Cases {
+            check: &mut |_, _| bail!("failed comparison"),
+            failed: false,
+            budget: 1,
+            seen: BTreeSet::new(),
+            errors: vec![],
+        };
+        assert!(
+            bad.example(Kind::Positive, vec![], Answer::Upstream)
+                .is_err()
+        );
+        assert!(bad.failed);
+        Ok(())
+    }
 }

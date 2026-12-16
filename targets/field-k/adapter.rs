@@ -1,51 +1,93 @@
 // Bind the public operations directly. The independent known answers are
 // read from the same pinned source as the compiled verifier crate.
-use crate::cases::{Adapter, Example};
+use crate::cases::{Adapter, Answer::*, Cases, Kind::*};
 use anyhow::{Result, bail, ensure};
 use verifier::K;
 
-pub const ADAPTER: Adapter = Adapter { reference, vectors };
+pub const ADAPTER: Adapter = Adapter { reference, cases };
 
 fn reference(operation: &str, args: &[Vec<u8>]) -> Result<Vec<u8>> {
     ensure!(args.len() == 2);
     let x = K(u64::from_le_bytes(args[0].as_slice().try_into()?));
     let y = K(u64::from_le_bytes(args[1].as_slice().try_into()?));
     let result = match operation {
-        "K::add" => x + y,
-        "K::mul" => x * y,
+        "field-k.add" => x + y,
+        "field-k.mul" => x * y,
         _ => bail!("unknown K operation {operation}"),
     };
     Ok(result.to_bytes().to_vec())
 }
 
-fn vectors(operation: &str) -> Result<Vec<Example>> {
-    ensure!(operation == "K::mul");
+fn pair(x: u64, y: u64) -> Vec<Vec<u8>> {
+    vec![x.to_le_bytes().to_vec(), y.to_le_bytes().to_vec()]
+}
+
+fn upstream(c: &mut Cases) -> Result<()> {
     let source = include_str!("../../tests/target/leanVM/crates/verifier/src/field.rs");
-    let mut rows = vec![];
-    for line in source
+    let (_, table) = source
         .split_once("const K_VECTORS:")
-        .unwrap()
-        .1
-        .lines()
-        .skip(1)
-    {
+        .expect("review upstream K_VECTORS");
+    let mut rows = 0;
+    for line in table.lines().skip(1) {
         let line = line.trim();
         if line == "];" {
             break;
         }
-        let fields: Vec<_> = line
+        let values = line
             .trim_start_matches('(')
             .trim_end_matches("),")
             .split(", ")
-            .map(|v| v.trim_start_matches("0x").to_owned())
-            .collect();
-        ensure!(fields.len() == 3, "review upstream K_VECTORS format");
-        rows.push(Example {
-            input: fields[..2].to_vec(),
-            expected: Some(fields[2].clone()),
-            forbidden: None,
-        });
+            .map(|v| u64::from_str_radix(v.trim_start_matches("0x"), 16))
+            .collect::<Result<Vec<_>, _>>()?;
+        let [x, y, answer] = values[..] else {
+            bail!("review upstream K_VECTORS format")
+        };
+        c.example(Positive, pair(x, y), Known(answer.to_le_bytes().to_vec()))?;
+        rows += 1;
     }
-    ensure!(rows.len() == 3, "review upstream K_VECTORS coverage");
-    Ok(rows)
+    ensure!(rows == 3, "review upstream K_VECTORS coverage");
+    Ok(())
+}
+
+fn cases(id: &str, c: &mut Cases) -> Result<()> {
+    match id {
+        "field-k.add" => {
+            c.example(Boundary, pair(0, 0), Upstream)?;
+            c.example(
+                Negative,
+                pair(1, 1),
+                Forbidden(2_u64.to_le_bytes().to_vec()),
+            )?;
+            c.example(Boundary, pair(1 << 63, 1), Upstream)?;
+            c.example(Boundary, pair(u64::MAX, u64::MAX), Upstream)?;
+            c.example(
+                Positive,
+                pair(0xaaaaaaaaaaaaaaaa, 0x5555555555555555),
+                Upstream,
+            )?;
+            c.example(Positive, pair(0x123456789abcdef, u64::MAX), Upstream)?;
+            c.example(Positive, pair(0x100000000, 0xffffffff), Upstream)?;
+        }
+        "field-k.mul" => {
+            c.example(Positive, pair(3, 3), Upstream)?;
+            c.example(
+                Negative,
+                pair(1 << 63, 2),
+                Forbidden(0_u64.to_le_bytes().to_vec()),
+            )?;
+            c.example(Boundary, pair(u64::MAX, 0), Upstream)?;
+            upstream(c)?;
+        }
+        _ => bail!("unknown operation {id}"),
+    }
+    let basis: Vec<u64> = (0..64).map(|bit| 1 << bit).collect();
+    let corners = [0, 1, u64::MAX, 1 << 63, 0xf000000000000000, 0x1b];
+    for words in [basis.as_slice(), &corners] {
+        for &x in words {
+            for &y in words {
+                c.example(Generated, pair(x, y), Upstream)?;
+            }
+        }
+    }
+    c.seeded(|sample| vec![sample.bytes(0, 8), sample.bytes(1, 8)])
 }

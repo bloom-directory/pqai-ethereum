@@ -85,7 +85,7 @@ jobs:
             sh -ec 'work=$(mktemp -d); tar -xf - -C "$work"; cd "$work"; exec opam exec -- ./verify "$1"' \
             sh "$TARGET"
       # The acceptance check runs the base branch's checker, verify.conf,
-      # milestones.json, allowlist and Contract.v files. Only the proof
+      # target.toml, allowlist and Contract.v files. Only the proof
       # sources and .wat files come from the pull request. It requires the
       # named milestone, at least one checked milestone,
       # and every milestone the base branch proves.

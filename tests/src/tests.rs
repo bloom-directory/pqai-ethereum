@@ -169,31 +169,6 @@ fn raw_abi_status_and_memory() -> Result<()> {
 }
 
 #[test]
-fn abi_error_schema() -> Result<()> {
-    let plan = json!({
-        "abi":"buffers","reference":"example","export":"probe","generators":[],
-        "seed":0,"samples":0,"examples":[{"input":["00","01"]}],
-        "abi_errors":[{"name":"invalid","regions":[[0,1],[8,1],[16,8],[25,0]],"expected":-2}]
-    });
-    let check =
-        |doc| -> Result<()> { serde_json::from_value::<cases::Plan>(doc)?.validate_errors(2) };
-    check(plan.clone())?;
-    for (pointer, value) in [
-        ("/abi", json!("i64")),
-        ("/abi_errors/0/name", json!(" ")),
-        ("/abi_errors/0/expected", json!(0)),
-        ("/abi_errors/0/regions/0/0", json!(-1)),
-        ("/abi_errors/0/regions/1/1", json!(4294967296_u64)),
-        ("/abi_errors/0/regions", json!([[0, 1], [8, 1], [16, 8]])),
-    ] {
-        let mut bad = plan.clone();
-        *bad.pointer_mut(pointer).unwrap() = value;
-        assert!(check(bad).is_err(), "{pointer}");
-    }
-    Ok(())
-}
-
-#[test]
 fn pinned_component_access() {
     use components::{
         Digest,

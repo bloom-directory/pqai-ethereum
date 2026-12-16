@@ -5,7 +5,7 @@ base branch, with the base branch's verify.conf, allowlist and Contract.v
 files. Only the proof sources and the .wat files come from the submission.
 
 A target's milestones are listed in the base branch's
-targets/<target>/milestones.json. Each names a closed statement in the
+targets/<target>/target.toml. Each names a closed statement in the
 target's contract and the theorem a proof gives for it. The target's
 headline statement, `accepted`, must be the conjunction of the milestone
 statements in that order.
@@ -44,6 +44,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 QUALIFIED = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*")
@@ -162,7 +163,7 @@ def validate_workspace(root, targets):
             bind("proof", path.name, path.relative_to(root))
 
 
-def load_config(trusted):
+def load_config(trusted, *, historical=False):
     path = trusted / ".github" / "verify.conf"
     config = parse_toolchain(regular_file(path).read_text(), path)
     config["targets"] = {}
@@ -171,7 +172,7 @@ def load_config(trusted):
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name):
             raise Rejected(f"{path}: invalid target ID {name}")
         target = read_target(path)
-        target["milestones"] = load_milestones(trusted, name)
+        target["milestones"] = load_milestones(trusted, name, historical=historical)
         config["targets"][name] = target
     validate_workspace(trusted, config["targets"])
     known = {entry["id"]: bound_artifacts(target, entry)
@@ -183,19 +184,47 @@ def load_config(trusted):
                 raise Rejected(f"{entry['id']}: bind an artifact of this target")
             for required in entry["requires"]:
                 if required not in known or required == entry["id"]:
-                    raise Rejected(f"{name}/milestones.json: {entry['id']} requires unknown milestone {required}")
+                    raise Rejected(f"{name}/target.toml: {entry['id']} requires unknown milestone {required}")
                 for artifact in known[required]:
                     if artifact not in bound:
                         raise Rejected(f"{entry['id']}: include {artifact['wat']} as {artifact['name']} for {required}")
     return config
 
 
-def load_milestones(trusted, name):
+def validate_metadata(entry, exports, where):
+    allowed = {"id", "statement", "theorem", "requires", "artifacts", "recommended", "title", "summary", "export"}
+    if not isinstance(entry, dict) or set(entry) - allowed:
+        raise Rejected(f"{where}: invalid milestone fields")
+    if not isinstance(entry.get("recommended", False), bool) or any(
+            not isinstance(entry.get(key, ""), str) for key in ("title", "summary")):
+        raise Rejected(f"{where}: invalid title, summary or recommendation")
+    export = entry.get("export")
+    if not isinstance(export, dict) or set(export) != {"name", "abi", "inputs"}:
+        raise Rejected(f"{where}: each milestone needs an export name, ABI and input count")
+    name = export["name"]
+    if not isinstance(name, str) or not name.strip() or name in exports:
+        raise Rejected(f"{where}: invalid or duplicate export {name}")
+    exports.add(name)
+    if export["abi"] not in ("i64", "buffers") or type(export["inputs"]) is not int or export["inputs"] < 0:
+        raise Rejected(f"{where}: invalid export ABI or input count")
+
+
+def load_milestones(trusted, name, *, historical=False):
     """The target's milestones from the base branch, in conjunction order."""
-    path = trusted / "targets" / name / "milestones.json"
-    where = f"targets/{name}/milestones.json"
+    path = trusted / "targets" / name / "target.toml"
+    where = f"targets/{name}/target.toml"
     try:
-        milestones = json.loads(regular_file(path).read_text())["milestones"]
+        if historical and not path.exists():
+            # Only the baseline for proof preservation may predate target.toml.
+            milestones = json.loads(regular_file(path.with_name("milestones.json")).read_text())["milestones"]
+        else:
+            data = tomllib.loads(regular_file(path).read_text())
+            if set(data) != {"schema", "milestones"} or type(data["schema"]) is not int or data["schema"] != 1:
+                raise Rejected(f"{where}: expected schema = 1 and milestones")
+            milestones = data["milestones"]
+            exports = set()
+            for entry in milestones:
+                validate_metadata(entry, exports, where)
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise Rejected(f"{where}: can't read the milestones: {error}")
     if not isinstance(milestones, list) or not milestones:
@@ -621,7 +650,7 @@ def required_milestones(target, obligation, base_proved):
     """Preserve existing proofs and require the named milestone."""
     ids = [entry["id"] for entry in target["milestones"]]
     if obligation not in ids:
-        raise Rejected(f"{obligation} is not a milestone in the base branch's milestones.json. "
+        raise Rejected(f"{obligation} is not a milestone in the base branch's target.toml. "
                        "Land its scope first.")
     return [identifier for identifier in ids if identifier == obligation or identifier in base_proved]
 
@@ -663,7 +692,7 @@ def preserve_proofs(base, current, reports, image, any_wasm_tools):
         return json.loads(regular_file(tree / "catalogue.json").read_text()).get("retired", {})
 
     prior_ids = set()
-    previous = load_config(base)
+    previous = load_config(base, historical=True)
     allowlist = load_allowlist(base)
     for name, target in previous["targets"].items():
         if scope_only(base, name, target):

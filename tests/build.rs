@@ -1,4 +1,4 @@
-// Only target scopes register adapters. No commands or module paths in JSON.
+// Only target scopes register adapters. No commands or module paths in the target manifest.
 use std::{env, fs, path::PathBuf};
 
 fn main() {

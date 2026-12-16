@@ -10,7 +10,7 @@ account. Tell them which milestone you want and what you will do, then wait for
 a clear yes. The same applies to ./ltp submit.
 
 1. SET UP
-Needs Git, a POSIX shell, GitHub CLI (signed in by the person), Python 3.10+,
+Needs Git, a POSIX shell, GitHub CLI (signed in by the person), Python 3.11+,
 Docker with linux/amd64 and stable Rust.
 
 If you need a checkout, ask before creating a personal fork:
@@ -27,7 +27,7 @@ Read README.md, CONTRIBUTING.md and REVIEWING.md.
   ./ltp next --all          registered milestones, to prove
   ./ltp next --scope --all  milestones that need a statement first
 
-Read catalogue.json and the target’s SPEC.md, Contract.v, milestones.json
+Read catalogue.json and the target’s SPEC.md, Contract.v, target.toml
 and verify.conf where present. Check the current claims before choosing.
 
 3. CLAIM IT, AFTER THE PERSON SAYS YES

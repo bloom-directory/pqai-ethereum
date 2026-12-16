@@ -54,15 +54,15 @@
 <rect x="80" y="498" width="500" height="208" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
 <text x="105" y="528" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
 <text x="105" y="561" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Define the scope</text>
-<text x="105" y="594" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Define the ABI, contract and registry.</text>
-<text x="105" y="622" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Supply the upstream adapter and fixtures.</text>
+<text x="105" y="594" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Define the contract, ABI and replay paths.</text>
+<text x="105" y="622" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Supply the upstream adapter and cases.</text>
 <text x="105" y="650" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Refresh catalogue.json and run both checks.</text>
 <text x="105" y="678" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">scopes</tspan> <tspan fill="#344B65" font-weight="400">&amp;&amp;</tspan> <tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">test</tspan> <tspan fill="#344B65" font-weight="400">&lt;target&gt;</tspan></text>
 <rect x="620" y="498" width="500" height="208" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
 <text x="645" y="528" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
 <text x="645" y="561" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Implement and prove</text>
 <text x="645" y="594" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Write the WAT and the Rocq proof.</text>
-<text x="645" y="622" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Keep the reviewed scope and fixtures fixed.</text>
+<text x="645" y="622" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Keep the scope and test adapter fixed.</text>
 <text x="645" y="650" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">test</tspan> <tspan fill="#344B65" font-weight="400">&lt;id&gt;</tspan> <tspan fill="#344B65" font-weight="400">&amp;&amp;</tspan> <tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">check</tspan> <tspan fill="#344B65" font-weight="400">&lt;target&gt;</tspan></text>
 <text x="645" y="678" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">accept</tspan> <tspan fill="#344B65" font-weight="400">&lt;id&gt;</tspan></text>
 <path d="M330 706 V726 H600 V747" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>

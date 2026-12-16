@@ -1,6 +1,6 @@
 # Differential tests
 
-Run from the repository root on a 64-bit host with Git, Bash, Python 3.10+ and current stable Rust with Cargo. The first run fetches the exact [catalogue](../catalogue.json) revision into the ignored `tests/target/leanVM` cache. The harness links its std-only verifier crate directly. A dirty upstream checkout stops the run.
+Run from the repository root on a 64-bit host with Git, Bash, Python 3.11+ and current stable Rust with Cargo. The first run fetches the exact [catalogue](../catalogue.json) revision into the ignored `tests/target/leanVM` cache. The harness links its std-only verifier crate directly. A dirty upstream checkout stops the run.
 
 ```sh
 ./ltp test field-k.add
@@ -32,22 +32,17 @@ LEAN_VERIFY=/absolute/path/to/leanvm-verify ./ltp test --all --release --replay 
 
 ## Registering a scope
 
-Contributors supply `adapter.rs` and `fixtures.json` alongside the contract and registry. See [Field K](../targets/field-k/adapter.rs). Each adapter exports an `ADAPTER` with two functions. `reference` converts byte arrays to upstream types, calls upstream Rust and encodes the answer. `vectors` exposes pinned upstream known answers. Use a public enclosing operation if an internal function is inaccessible. Keep protocol algorithms out of adapters. Review this executable code before running unfamiliar scopes.
+Keep replay paths and artifact names in `verify.conf`. In [target.toml](../targets/field-k/target.toml), set `schema = 1` and list `[[milestones]]` in contract order. Each entry names its ID, statement, theorem, ordered prerequisites and optional artifact subset. Its `[milestones.export]` declares a unique Wasm name, ABI (`i64` or `buffers`) and input count excluding output and scratch.
 
-The coverage plan has one entry per milestone. Give its upstream binding, export, ABI, examples, generator names, seed and sample count. For `i64` use 16 hexadecimal digits per word, most significant digit first. For `buffers` use hexadecimal strings in wire order. Include positive, boundary and negative examples. Use a real rejection when possible or a `forbidden` result for a total function. Expected outputs are computed upstream. An optional `expected` checks an independent known answer too.
+Supply a reviewed `adapter.rs` with an `ADAPTER` containing two functions keyed by milestone ID. See [Field K](../targets/field-k/adapter.rs) for scalar operands and pinned vectors and [Field E](../targets/field-e/adapter.rs) for buffers.
 
-Generator names belong to this harness. `upstream` requests vectors from the adapter, `basis-pairs` covers all 4,096 ordered pairs of single-bit words, `corners` combines extreme scalar operands and `seeded` derives reproducible bytes of the first example's shape from SHA-256 of the seed and indices. Set samples to zero when omitting `seeded`. Choose generators that fit the operation. No workflow changes or shell commands in fixture files are needed.
+- `reference` decodes inputs, calls pinned Rust and encodes the result. Use [component reference access](#component-reference-access) for hidden modules. Keep protocol implementations upstream.
+- `cases` streams inputs through `Cases::example`. Include positive, boundary and negative examples. Pass `Upstream` for a direct comparison, `Known(bytes)` for an independent answer or `Forbidden(bytes)` for a common wrong result. Scalar words are eight little-endian bytes. Buffer contents follow the target's encoding.
+- Choose structured inputs and deterministic families in the adapter. `Cases::seeded` supplies a sample index and reproducible `sample.bytes(stream, length)` from SHA-256 of seed 1 and the sample, stream and block indices. Vary lengths or shapes as needed. The runner controls sample budgets, runs the candidate, checks the answers and records failures. Use `?` to propagate every error.
 
 ### Expected ABI errors
 
-For a `buffers` export whose contract preserves memory on error, add an optional `abi_errors` array alongside `examples`. Use a unique case name, one unsigned wasm32 `[offset, length]` pair per input in call order, then output and scratch. Set `expected` to the precise status required by the contract. For example, these cases exercise a 24-byte codec.
-
-```json
-"abi_errors": [
-  {"name":"short-output", "regions":[[0,24],[24,23],[48,0]], "expected":-1},
-  {"name":"overlap", "regions":[[0,24],[16,24],[40,0]], "expected":-2}
-]
-```
+For a buffer contract that preserves memory on rejection, use `cases.abi_error("short-output", [[0, 24], [24, 23], [48, 0]], -1)` with a unique name, one unsigned wasm32 offset and length pair per input, then output and scratch and the expected status.
 
 The harness passes these raw arguments directly to Wasm. It seeds up to 64 bytes at each in-bounds end of each region and compares every memory page before and after the call. A trap, a different status or any changed byte fails the case. The counterexample records the case, regions, expected status and diagnostic. This checks final memory contents only. A proof must still cover arbitrary initial states and every execution.
 

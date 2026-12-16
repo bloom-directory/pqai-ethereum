@@ -30,10 +30,19 @@ def write_tree(root):
     (folder / "verify.conf").write_text(
         "proof Sample\nstatement Specs.SampleContract.accepted\nsource targets/sample\n"
         "contract SampleContract targets/sample/Contract.v\nartifact sample_bytes targets/sample/sample.wat\n")
-    (folder / "milestones.json").write_text(json.dumps({"milestones": [
-        dict(id="sample.size", statement="size", theorem="size_accepted", requires=[])]}))
+    write_manifest(folder, [
+        dict(id="sample.size", statement="size", theorem="size_accepted", requires=[])])
     (folder / "Contract.v").write_text(
         "From Stdlib Require Import List Strings.Byte.\n"
         "Definition size (bytes : list Byte.byte) := List.length bytes = 8.\n"
         "Definition accepted := size.\n")
     return folder
+
+
+def write_manifest(folder, entries):
+    lines = ["schema = 1"]
+    for index, entry in enumerate(entries):
+        lines.append("[[milestones]]")
+        lines.extend(f"{key} = {json.dumps(value)}" for key, value in entry.items())
+        lines.append(f'export = {{name = "op{index}", abi = "i64", inputs = 0}}')
+    (folder / "target.toml").write_text("\n".join(lines) + "\n")

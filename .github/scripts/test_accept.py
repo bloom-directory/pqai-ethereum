@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from sample_tree import write_tree
+from sample_tree import write_manifest, write_tree
 
 
 accept = runpy.run_path(str(Path(__file__).with_name("accept.py")))
@@ -189,11 +189,11 @@ artifact cat_bytes targets/cat/cat.wat
             folder = Path(directory) / "targets" / "sample"
             folder.mkdir(parents=True)
             entry = {"id": "sample.all", "statement": "accepted", "theorem": "all_accepted"}
-            (folder / "milestones.json").write_text(json.dumps({"milestones": [entry]}))
+            write_manifest(folder, [entry])
             with self.assertRaisesRegex(Rejected, "its own statement"):
                 accept["load_milestones"](Path(directory), "sample")
             entry["statement"] = "all"
-            (folder / "milestones.json").write_text(json.dumps({"milestones": [entry]}))
+            write_manifest(folder, [entry])
             self.assertEqual(accept["load_milestones"](Path(directory), "sample")[0]["statement"], "all")
 
     def test_root_milestone_names_its_own_statement_and_theorem(self):
@@ -371,12 +371,12 @@ class FakeToolchainTests(unittest.TestCase):
             "contract SampleContract targets/sample/Contract.v\n"
             "artifact sample_bytes targets/sample/sample.wat\n"
         )
-        (folder / "milestones.json").write_text(json.dumps({"milestones": [
+        write_manifest(folder, [
             {"id": "sample.first", "title": "", "summary": "", "statement": "first",
              "theorem": "first_accepted", "requires": []},
             {"id": "sample.second", "title": "", "summary": "", "statement": "second",
              "theorem": "second_accepted", "requires": ["sample.first"]},
-        ]}))
+        ])
         (folder / "Contract.v").write_text("")
         (folder / "Sample.v").write_text("")
         (folder / "sample.wat").write_text("(module)")
@@ -504,8 +504,8 @@ class FakeToolchainTests(unittest.TestCase):
     def test_workspace_bindings(self):
         consumer = self.tree / "targets/consumer"
         consumer.mkdir()
-        (consumer / "milestones.json").write_text(json.dumps({"milestones": [
-            milestone("consumer", "use")]}))
+        write_manifest(consumer, [
+            milestone("consumer", "use")])
         registry = consumer / "verify.conf"
         config = ("proof Use\nstatement Specs.Use.accepted\nsource targets/consumer\n"
                   "contract Use targets/consumer/Contract.v\nartifact own targets/consumer/use.wat\n")
@@ -534,8 +534,8 @@ class FakeToolchainTests(unittest.TestCase):
     def test_cross_target_artifact_and_credit(self):
         consumer = self.tree / "targets/consumer"
         consumer.mkdir()
-        (consumer / "milestones.json").write_text(json.dumps({"milestones": [
-            {**milestone("consumer", "use"), "requires": ["sample.first"]}]}))
+        write_manifest(consumer, [
+            {**milestone("consumer", "use"), "requires": ["sample.first"]}])
         registry = consumer / "verify.conf"
         registry.write_text("proof Use\nstatement Specs.Use.accepted\nsource targets/consumer\n"
                             "contract Use targets/consumer/Contract.v\nartifact own targets/consumer/use.wat\n")
@@ -584,7 +584,7 @@ class MilestoneRegistryTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         folder = Path(directory.name) / "targets" / "root"
         folder.mkdir(parents=True)
-        (folder / "milestones.json").write_text(json.dumps({"milestones": milestones}))
+        write_manifest(folder, milestones)
         return Path(directory.name)
 
     def test_every_registered_target_lists_its_milestones(self):
@@ -607,7 +607,9 @@ class MilestoneRegistryTests(unittest.TestCase):
         ):
             with self.subTest(milestones=milestones), self.assertRaises(Rejected):
                 accept["load_milestones"](self.registry(milestones), "root")
-        self.assertEqual(accept["load_milestones"](self.registry([good]), "root"), [good])
+        loaded, = accept["load_milestones"](self.registry([good]), "root")
+        self.assertEqual(loaded.pop("export")["name"], "op0")
+        self.assertEqual(loaded, good)
 
 
 def toolchain_ready():
