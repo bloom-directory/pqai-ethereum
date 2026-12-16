@@ -34,8 +34,8 @@ def confirmation(task):
 
 
 def priority(pull, task):
-    # A reopened PR can retain an old confirmation. A later confirmation
-    # could only have been granted while the old reservation was released.
+    # leases.py clears confirmations on closed PRs before granting a new one.
+    # If two remain, prefer the later PR.
     if confirmation(task) in labels(pull):
         return 0, -pull["number"]
     return 1, pull["number"]
@@ -80,10 +80,15 @@ def require_owner(repo, number, expected=None, attempts=1):
         if labels(pull) & {EXPIRED, CONFLICT}:
             sys.exit(f"PR #{number} has expired or conflicts. Check ./ltp next before continuing.")
         if winner and confirmation(task) in labels(pull):
-            return
-    sys.exit(f"No confirmed claim for #{number}. Check Claim leases on GitHub before starting work.")
+            return task
+    sys.exit(f"No confirmed claim for #{number}. After main replay, retry ./ltp confirm on the claim branch.")
 
 
 if __name__ == "__main__":
-    repo, number, kind, key, *flags = sys.argv[1:]
-    require_owner(repo, int(number), (kind, key), 37 if "--wait" in flags else 1)
+    repo, number, *args = sys.argv[1:]
+    if args == ["--confirm"]:
+        kind, key = require_owner(repo, int(number), attempts=37)
+        print(f"Confirmed {kind} claim for {key} on #{number}.")
+    else:
+        kind, key, *flags = args
+        require_owner(repo, int(number), (kind, key), 37 if "--wait" in flags else 1)

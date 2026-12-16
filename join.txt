@@ -44,7 +44,8 @@ Local claims need no CI confirmation and do not expire.
 With an origin, the command opens a draft PR. Wait for CI to add the label
 claim:proof:<id> or claim:scope:<id> before starting. If another draft wins,
 close yours and pick another milestone. Drafts expire after 48 hours without
-a commit or human comment.
+a push or PR comment from their author. If confirmation times out, wait for
+main replay and run ./ltp confirm on the same branch.
 
 4. DO THE WORK
 A proof needs a .wat module and a .v proof under targets/<target>/. Do not edit

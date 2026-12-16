@@ -19,15 +19,30 @@ def when(timestamp):
 def idle(repo, pull, cutoff):
     if not pull["draft"] or when(pull["created_at"]) > cutoff:
         return False
-    number = pull["number"]
+    number, author = pull["number"], pull["user"]["login"]
     def pages(path):
         data = api(repo, path + "?per_page=100", "--paginate", "--slurp")
         return (row for page in json.loads(data) for row in page)
+    # Only the claimant renews a claim. Someone asking whether it is still
+    # active, or offering to take it over, must not keep it active.
     for comment in pages(f"issues/{number}/comments"):
-        if comment["user"]["type"] == "User" and when(comment["created_at"]) > cutoff:
+        if comment["user"]["login"] == author and cutoff < when(comment["created_at"]) <= cutoff + LEASE:
             return False
-    return not any(when(c["commit"]["committer"]["date"]) > cutoff
-                   for c in pages(f"pulls/{number}/commits"))
+    # The run exists even if concurrency coalesced its pending job. A rerun
+    # retains created_at. Never use contributor-controlled Git timestamps.
+    since = quote(">" + cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"), safe="")
+    path = ("actions/workflows/leases.yml/runs?event=pull_request_target"
+            f"&actor={quote(author, safe='')}&created={since}&per_page=100")
+    runs = json.loads(api(repo, path, "--paginate", "--slurp"))
+    for page in runs:
+        for run in page["workflow_runs"]:
+            if (run["display_title"] == f"Claim leases synchronize #{number}"
+                    and run["actor"]["login"] == author
+                    and cutoff < when(run["created_at"]) <= cutoff + LEASE):
+                return False
+    if runs and runs[0]["total_count"] > sum(len(page["workflow_runs"]) for page in runs):
+        raise RuntimeError(f"Incomplete GitHub activity for #{number}, retry before expiring")
+    return True
 
 
 def change(repo, pull, label, add=True):
@@ -41,6 +56,16 @@ def change(repo, pull, label, add=True):
     else:
         api(repo, f"{path}/{quote(label, safe='')}", "-X", "DELETE")
         pull["labels"] = [item for item in pull["labels"] if item["name"] != label]
+
+
+def release_closed(repo, marker):
+    # A closed PR keeps its labels. Clear them before confirming a successor,
+    # or reopening the old PR would restore its claim.
+    path = f"issues?state=closed&labels={quote(marker, safe='')}&per_page=100"
+    for page in json.loads(api(repo, path, "--paginate", "--slurp")):
+        for issue in page:
+            if "pull_request" in issue and issue["pull_request"].get("merged_at") is None:
+                change(repo, issue, marker, False)
 
 
 def available(plan, proved):
@@ -106,13 +131,17 @@ def reconcile(repo, pulls, ready, now):
             api(repo, f"issues/{pull['number']}/comments", "-f",
                 f"body={task[1]} belongs to #{winner['number']}. Close this PR and run ./ltp next.")
         elif marker not in labels(pull):
+            release_closed(repo, marker)
             change(repo, pull, marker)
 
 
-if __name__ == "__main__":
-    repo = os.environ["GH_REPO"]
+def sync(repo):
     proved, pulls = hosted(repo, allow_pending=True)
     if proved is None:
         print("Waiting for the new main revision's Milestone replay. Retry on the next reconciliation.")
-        raise SystemExit(0)
+        return
     reconcile(repo, pulls, set(available(read_plan(), proved)), datetime.now(timezone.utc))
+
+
+if __name__ == "__main__":
+    sync(os.environ["GH_REPO"])
