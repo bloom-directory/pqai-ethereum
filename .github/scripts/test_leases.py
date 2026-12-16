@@ -77,6 +77,30 @@ class LeaseTests(unittest.TestCase):
         self.run_claims(pull(1, tags=[MARK]), new)
         self.assertEqual(claims.labels(new), {MARK})
 
+    def test_reopened_claim_cannot_displace_lower_numbered_successor(self):
+        closed = dict(pull(10, tags=[MARK]), state="closed", pull_request={"merged_at": None})
+        merged = dict(pull(9, tags=[MARK]), state="closed", pull_request={"merged_at": NOW.isoformat()})
+
+        def github(repo, path, *args):
+            if path.startswith("issues?"):
+                self.assertIn("state=closed", path)
+                self.assertIn("labels=claim%3Aproof%3Asample.size", path)
+                return json.dumps([[merged], [closed]])
+            if path == "issues/10/labels/claim%3Aproof%3Asample.size":
+                self.assertEqual(args, ("-X", "DELETE"))
+                closed["labels"] = []
+            return "[]"
+
+        self.api.side_effect = github
+        successor = pull(5)
+        self.run_claims(successor)
+        self.assertEqual(claims.labels(successor), {MARK})
+        self.assertEqual(claims.labels(merged), {MARK})
+        closed["state"] = "open"
+        self.run_claims(closed, successor)
+        self.assertEqual(claims.labels(successor), {MARK})
+        self.assertEqual(claims.labels(closed), {claims.CONFLICT})
+
     def test_renew_if_free_and_recheck_activity_during_label_write(self):
         old = pull(1, tags=[claims.EXPIRED])
         self.run_claims(old)

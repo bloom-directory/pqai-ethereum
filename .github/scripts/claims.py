@@ -34,8 +34,8 @@ def confirmation(task):
 
 
 def priority(pull, task):
-    # A reopened PR can retain an old confirmation. A later confirmation
-    # could only have been granted while the old reservation was released.
+    # leases.py clears confirmations on closed PRs before granting a new one.
+    # If two remain, prefer the later PR.
     if confirmation(task) in labels(pull):
         return 0, -pull["number"]
     return 1, pull["number"]

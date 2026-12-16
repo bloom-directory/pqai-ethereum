@@ -43,6 +43,16 @@ def change(repo, pull, label, add=True):
         pull["labels"] = [item for item in pull["labels"] if item["name"] != label]
 
 
+def release_closed(repo, marker):
+    # A closed PR keeps its labels. Clear them before confirming a successor,
+    # or reopening the old PR would restore its claim.
+    path = f"issues?state=closed&labels={quote(marker, safe='')}&per_page=100"
+    for page in json.loads(api(repo, path, "--paginate", "--slurp")):
+        for issue in page:
+            if issue.get("pull_request", {}).get("merged_at") is None:
+                change(repo, issue, marker, False)
+
+
 def available(plan, proved):
     for target in plan["targets"]:
         for m in target["milestones"]:
@@ -106,6 +116,7 @@ def reconcile(repo, pulls, ready, now):
             api(repo, f"issues/{pull['number']}/comments", "-f",
                 f"body={task[1]} belongs to #{winner['number']}. Close this PR and run ./ltp next.")
         elif marker not in labels(pull):
+            release_closed(repo, marker)
             change(repo, pull, marker)
 
 
