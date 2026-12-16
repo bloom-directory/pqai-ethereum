@@ -1,0 +1,13 @@
+{
+  "milestones": [
+    {
+      "id": "field-e.codec",
+      "title": "Round-trip the bytes of E",
+      "summary": "Every invocation of e_codec decodes 24 bytes into c0, c1 and c2, encodes them to output and changes nothing else.",
+      "statement": "codec",
+      "theorem": "codec_accepted",
+      "requires": [],
+      "recommended": true
+    }
+  ]
+}
