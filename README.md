@@ -29,7 +29,7 @@ The [release check](tests/README.md#coverage) requires every catalogue proof, th
 
 ## Stream A catalogue
 
-The [machine-readable catalogue](catalogue.json) tracks 17 targets and 49 milestones for [leanVM at bc52cb9](https://github.com/leanEthereum/leanVM/tree/bc52cb9742ab423a57ce3322114b0e38b413270f). It follows program preparation and the checked `verify_execution` path through rejection or the full successful summary. See [the audit and catalogue format](CATALOGUE.md) for source coverage, scope states and the dependency graph.
+The [machine-readable catalogue](catalogue.json) tracks 17 targets and 49 milestones for [leanVM at 114ddac](https://github.com/leanEthereum/leanVM/tree/114ddac89af0f329d947238fa72920d668d45f76). It follows program preparation and the checked `verify_execution` path through rejection or the full successful summary. See [the audit and catalogue format](CATALOGUE.md) for source coverage, scope states and the dependency graph.
 
 Run `./ltp next --scope` for milestones ready for a contract proposal. Run `./ltp next` for registered proof work. A registered statement is only proved after successful replay. The independent mathematics and protocol security theorems belong to Stream B.
 

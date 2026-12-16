@@ -1,6 +1,6 @@
 # Stream A coverage and data format
 
-[**catalogue.json**](catalogue.json) is the plan for the checked Rust [execution verifier](https://github.com/leanEthereum/leanVM/blob/bc52cb9742ab423a57ce3322114b0e38b413270f/crates/verifier/src/lib.rs#L268-L397) and [program preparation](https://github.com/leanEthereum/leanVM/blob/bc52cb9742ab423a57ce3322114b0e38b413270f/crates/verifier/src/bytecode.rs). The [Lean statement](https://github.com/leanEthereum/leanVM/blob/bc52cb9742ab423a57ce3322114b0e38b413270f/formal/Statement/Verifier/Lib.lean) provides an independent interface for acceptance comparisons. Rust also exposes a detailed Summary and rejection categories. The Wasm ABI and resource limits still need review.
+[**catalogue.json**](catalogue.json) is the plan for the checked Rust [execution verifier](https://github.com/leanEthereum/leanVM/blob/114ddac89af0f329d947238fa72920d668d45f76/crates/verifier/src/lib.rs#L268-L397) and [program preparation](https://github.com/leanEthereum/leanVM/blob/114ddac89af0f329d947238fa72920d668d45f76/crates/verifier/src/bytecode.rs). The [Lean statement](https://github.com/leanEthereum/leanVM/blob/114ddac89af0f329d947238fa72920d668d45f76/formal/Spec/Verifier/Lib.lean) provides an independent interface for acceptance comparisons. Rust also exposes a detailed Summary and rejection categories. The Wasm ABI and resource limits still need review.
 
 ## Reading the plan
 

@@ -131,7 +131,9 @@ fn fuzz(exe: &Path, corpus: &Path) -> Result<()> {
     let args = serde_json::to_string(&env::args().skip(1).collect::<Vec<_>>())?;
     let status = Command::new("python3")
         .args(["-I", "-B"])
-        .arg(format!("{VM}/formal/lean_vm/scripts/fuzz-verifier.py"))
+        .arg(format!(
+            "{VM}/formal/Proofs/lean_vm/scripts/fuzz-verifier.py"
+        ))
         .arg(corpus)
         .arg("--rust-exe")
         .arg(env::current_exe()?)
@@ -179,7 +181,7 @@ pub fn run(opts: &Options, wasm: Option<&Candidate>) -> Result<()> {
     let corpus = opts.corpus.as_deref().unwrap_or(tmp.path());
     if opts.corpus.is_none() {
         let mut cmd = Command::new(format!(
-            "{VM}/formal/lean_vm/scripts/export-verifier-fixtures-rust.sh"
+            "{VM}/formal/Proofs/lean_vm/scripts/export-verifier-fixtures-rust.sh"
         ));
         cmd.env_remove("CARGO_TARGET_DIR").arg(corpus);
         if opts.extended {
