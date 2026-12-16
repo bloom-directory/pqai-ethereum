@@ -139,6 +139,43 @@ else:
         self.call("./ltp", "submit", "--no-check")
         self.assertTrue((remote / "ready").exists())
 
+    def test_submit_requires_the_claimed_proof_before_pushing(self):
+        # Replace only the expensive replay in the trusted base checkout.
+        checker = self.repo / ".github/scripts/accept.py"
+        checker.rename(checker.with_name("real_accept.py"))
+        checker.write_text("""from real_accept import load_config, MILESTONE_ID
+if __name__ == "__main__":
+    import os, sys
+    args = sys.argv[1:]
+    assert args[args.index("--require") + 1] == "claim"
+    assert args[args.index("--target") + 1] == "sample"
+    key = args[args.index("--obligation") + 1]
+    print("Checking", key)
+    sys.exit(key not in os.environ["PROVED"].split(","))
+""")
+        self.call("git", "add", ".github/scripts")
+        self.call("git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                  "commit", "--no-gpg-sign", "-am", "Stub proof replay")
+        remote = self.hosted_setup("alice")
+        docker = remote.parent / "docker"
+        docker.write_text("#!/bin/sh\nexit 1\n")
+        docker.chmod(0o755)
+        self.call("./ltp", "claim", "sample.size")
+        branch = self.call("git", "branch", "--show-current").strip()
+        initial = self.call("git", "rev-parse", "HEAD")
+        self.call("git", "commit", "--allow-empty", "-m", "Candidate")
+        with patch.dict(os.environ, LTP_IMAGE="test", PROVED="sample.other"):
+            for flags in (["--dry-run"], []):
+                output = self.call("./ltp", "submit", *flags, ok=False)
+                self.assertIn("Checking sample.size", output)
+            self.assertEqual(self.call("git", "--git-dir", str(remote), "rev-parse", branch), initial)
+            self.assertFalse((remote / "ready").exists())
+            os.environ["PROVED"] = "sample.size"
+            self.assertIn("Would push", self.call("./ltp", "submit", "--dry-run"))
+            self.assertFalse((remote / "ready").exists())
+            self.call("./ltp", "submit")
+            self.assertTrue((remote / "ready").exists())
+
     def test_personal_fork_and_lost_claim(self):
         remote = self.hosted_setup("alice")
         self.call("./ltp", "claim", "sample.size")

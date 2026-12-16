@@ -69,7 +69,7 @@
 <path d="M870 706 V726 H600" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round" />
 <rect x="212" y="751" width="776" height="147" rx="17" fill="#EAF1FF" stroke="#AEC9FF" stroke-width="1.6"/>
 <text x="237" y="781" font-size="16" fill="#164FC1" font-weight="700" text-anchor="start">CONTRIBUTOR</text>
-<text x="237" y="814" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Recheck ownership and submit for review</text>
+<text x="237" y="814" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Check the claimed proof and confirm ownership</text>
 <text x="237" y="847" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Commit the changes. Record evidence and contributor credit in the PR.</text>
 <text x="237" y="875" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#164FC1" font-weight="700">./ltp</tspan> <tspan fill="#164FC1" font-weight="700">submit</tspan></text>
 <g transform="translate(0 27)">
