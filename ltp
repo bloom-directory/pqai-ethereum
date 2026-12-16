@@ -240,7 +240,7 @@ EOF
     printf '%s\n' "$url"
     note "Waiting for CI to confirm $task..."
     python3 -B "$root/.github/scripts/claims.py" "$UPSTREAM" "${url##*/}" "$kind" "$task" --wait
-    note "claimed $task. Drafts expire after two days without a commit or human comment."
+    note "claimed $task. Drafts expire after two days without a commit or a comment from you."
 }
 
 # The remote that points at $UPSTREAM, for example `upstream` in a clone made

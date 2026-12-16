@@ -19,12 +19,14 @@ def when(timestamp):
 def idle(repo, pull, cutoff):
     if not pull["draft"] or when(pull["created_at"]) > cutoff:
         return False
-    number = pull["number"]
+    number, author = pull["number"], pull["user"]["login"]
     def pages(path):
         data = api(repo, path + "?per_page=100", "--paginate", "--slurp")
         return (row for page in json.loads(data) for row in page)
+    # Only the claimant renews a claim. Someone asking whether it is still
+    # active, or offering to take it over, must not keep it active.
     for comment in pages(f"issues/{number}/comments"):
-        if comment["user"]["type"] == "User" and when(comment["created_at"]) > cutoff:
+        if comment["user"]["login"] == author and when(comment["created_at"]) > cutoff:
             return False
     return not any(when(c["commit"]["committer"]["date"]) > cutoff
                    for c in pages(f"pulls/{number}/commits"))

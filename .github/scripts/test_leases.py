@@ -14,6 +14,7 @@ MARK = claims.confirmation(TASK)
 
 def pull(number, key="sample.size", tags=(), days=0, draft=True):
     return dict(number=number, base={"ref": "main"}, state="open", draft=draft,
+                user={"login": "claimant", "type": "User"},
                 created_at=(NOW - timedelta(days=days)).isoformat(),
                 labels=[{"name": tag} for tag in tags],
                 body=f"Target: sample\nContribution: proof\nObligation: {key}")
@@ -56,10 +57,11 @@ class LeaseTests(unittest.TestCase):
         self.assertTrue(leases.idle("org/repo", p, cutoff))
         self.assertFalse(leases.idle("org/repo", pull(2, days=1), cutoff))
         self.assertFalse(leases.idle("org/repo", pull(3, days=4, draft=False), cutoff))
-        for author in ("Bot", "User"):
-            comment = dict(user=dict(type=author), created_at=NOW.isoformat())
+        # Only the claimant's own comment renews. Another person or a bot does not.
+        for login, kind in (("claimant", "User"), ("someone", "User"), ("ci[bot]", "Bot")):
+            comment = dict(user=dict(login=login, type=kind), created_at=NOW.isoformat())
             self.api.side_effect = [json.dumps([[comment]]), "[]"]
-            self.assertEqual(leases.idle("org/repo", p, cutoff), author == "Bot")
+            self.assertEqual(leases.idle("org/repo", p, cutoff), login != "claimant")
         commit = dict(commit=dict(committer=dict(date=NOW.isoformat())))
         self.api.side_effect = ["[]", json.dumps([[], [commit]])]
         self.assertFalse(leases.idle("org/repo", p, cutoff))
