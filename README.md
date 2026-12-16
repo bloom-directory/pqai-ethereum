@@ -39,6 +39,6 @@ The CLI, replay scripts, toolchain, workflows and tests are adapted from [Left t
 
 ## Contribution cards
 
-The public ledger cannot read private replays, so the card job skips while this repository is private. After a successful Recheck proofs run on main in the public repository, the Contribution cards workflow waits up to 15 minutes for the site's ten-minute ledger refresh. It checks the merged PR and author before posting a shareable card. Only credited proof milestones count. The next successful run also checks the previous three days of ledger entries for missed comments. A marker on the GitHub Actions bot's comment prevents duplicates.
+After a successful Recheck proofs run on `main`, the Contribution cards workflow waits up to 15 minutes for the [credit ledger](https://pqai-ethereum.org/cards.json) to refresh. It checks the merged PR and author before posting a shareable card. Only credited proof milestones count. The next successful run also checks the previous three days of ledger entries for missed comments. A marker on the GitHub Actions bot's comment prevents duplicates.
 
-Deploy the platform's `/cards.json` and `/cards/<pr>` routes first. The workflow uses the built-in GitHub token. To retry after a site outage, rerun the card job within the three-day window. Card delivery is independent of proof verification.
+The workflow uses the built-in GitHub token and links to each card at `https://pqai-ethereum.org/cards/<pr>`. To retry after a site outage, rerun the card job within the three-day window. Card delivery is independent of proof verification.

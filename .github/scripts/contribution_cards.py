@@ -18,7 +18,12 @@ def timestamp(value):
 
 
 def ledger(revision):
-    with urllib.request.urlopen(SITE + "/cards.json?revision=" + revision, timeout=15) as response:
+    request = urllib.request.Request(
+        SITE + "/cards.json?revision=" + revision,
+        headers={"User-Agent": f"pqai-ethereum-contribution-cards/1.0 (+https://github.com/{REPO})",
+                 "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=15) as response:
         return json.load(response)
 
 
