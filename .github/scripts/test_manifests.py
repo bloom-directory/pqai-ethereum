@@ -37,3 +37,21 @@ class ManifestTests(unittest.TestCase):
                 with self.subTest(new=new), self.assertRaises(Rejected):
                     path.write_text(text.replace(old, new))
                     load_config(root)
+
+    def test_only_buffer_exports_declare_memory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = write_tree(root) / "target.toml"
+            scalar = path.read_text()
+            buffers = scalar.replace("i64", "buffers")
+            memory = ', memory = {output="returned-length", scratch="preserve", on_error="preserve"}'
+            path.write_text(buffers)
+            load_config(root, historical=True)
+            good = buffers.replace("}", memory + "}")
+            path.write_text(good)
+            load_config(root)
+            for invalid in [buffers, scalar.replace("}", memory + "}"), good.replace("scratch", "typo"),
+                            good.replace("returned-length", "unknown"), good.replace("preserve", "unknown")]:
+                with self.assertRaises(Rejected):
+                    path.write_text(invalid)
+                    load_config(root)

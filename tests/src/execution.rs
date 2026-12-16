@@ -74,7 +74,15 @@ fn check(
         .map(encode)
         .unwrap_or_else(|e| [b"\x01".as_slice(), e.as_bytes()].concat());
     if let Some(c) = wasm {
-        compare(opts, label, c, "verify_execution", inputs, &result, false)?;
+        compare(
+            opts,
+            label,
+            c,
+            "verify_execution",
+            inputs,
+            &result,
+            Some(crate::abi::Effects::ABI),
+        )?;
     }
     Ok(result)
 }

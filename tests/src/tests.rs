@@ -33,7 +33,7 @@ fn linked(entry: &str) -> Result<Candidate> {
 fn shared_last_byte_and_input_preservation() -> Result<()> {
     let inputs = vec![vec![42], vec![0; 32], vec![1]];
     assert_eq!(
-        linked(ENTRY)?.call("verify_execution", &inputs, false)?,
+        linked(ENTRY)?.call("verify_execution", &inputs, Some((abi::Effects::ABI, 1)))?,
         [42]
     );
     let write = ENTRY.replace(
@@ -42,7 +42,7 @@ fn shared_last_byte_and_input_preservation() -> Result<()> {
     );
     assert!(
         linked(&write)?
-            .call("verify_execution", &inputs, false)
+            .call("verify_execution", &inputs, Some((abi::Effects::ABI, 1)))
             .is_err()
     );
     Ok(())
@@ -78,11 +78,11 @@ fn scalar_signatures_exports_and_traps() -> Result<()> {
     })?;
     let input = u64::MAX.to_le_bytes().to_vec();
     assert_eq!(
-        candidate.call("id", std::slice::from_ref(&input), true)?,
+        candidate.call("id", std::slice::from_ref(&input), None)?,
         input
     );
-    assert!(candidate.call("id", &[], true).is_err());
-    assert!(candidate.call("fail", &[], true).is_err());
+    assert!(candidate.call("id", &[], None).is_err());
+    assert!(candidate.call("fail", &[], None).is_err());
     assert!(candidate.validate_exports(&["id"].into(), true).is_err());
     assert!(!candidate.has("other"));
     Ok(())
@@ -164,7 +164,11 @@ fn raw_abi_status_and_memory() -> Result<()> {
     }
     let short = module("i32.const -1")?;
     short.check_error("probe", &[[0, 24], [24, 8], [32, 0]], -1)?;
-    assert!(short.call("probe", &[vec![1; 24]], false).is_err());
+    assert!(
+        short
+            .call("probe", &[vec![1; 24]], Some((abi::Effects::ABI, 1)))
+            .is_err()
+    );
     Ok(())
 }
 
@@ -181,4 +185,74 @@ fn pinned_component_access() {
     assert!(cursor.next_scalar().is_ok());
     assert_eq!(cursor.scalars_read(), 1);
     assert!(cursor.next_scalar().is_err());
+}
+
+#[test]
+fn success_memory_guarantees() -> Result<()> {
+    use abi::{Effects, OnError, Output, Scratch};
+    let strict = Effects {
+        output: Output::ReturnedLength,
+        scratch: Scratch::Preserve,
+        on_error: OnError::Preserve,
+    };
+    let flexible = Effects {
+        output: Output::Capacity,
+        scratch: Scratch::Writable,
+        ..strict
+    };
+    let make = |extra: &str| {
+        let wat = format!(
+            r#"(module (import "env" "memory" (memory 65536 65536))
+            (func (export "copy") (param i32 i32 i32 i32 i32 i32) (result i32)
+                local.get 2 local.get 0 i64.load i64.store {extra} i32.const 8))"#
+        );
+        Candidate::load("provider", &graph(), |_| Ok(wat::parse_str(&wat)?))
+    };
+    let probe = abi::Probe {
+        inputs: vec![vec![42; 8]],
+        output: 8,
+        scratch: 0,
+    };
+    let layouts = probe.layouts(8)?;
+    let check = |candidate: &Candidate, layout: &abi::Layout, policy| {
+        candidate.check_layout(
+            "copy",
+            &layout.regions,
+            layout.expected,
+            &probe.inputs,
+            &probe.inputs[0],
+            Some(policy),
+        )
+    };
+    let clean = make("")?;
+    for layout in layouts.iter().filter(|l| l.expected >= 0) {
+        check(&clean, layout, strict)?;
+    }
+    let padded = layouts.iter().find(|l| l.name == "spare-capacity").unwrap();
+    for extra in [
+        "local.get 4 i32.const 0 i32.store8",
+        "local.get 2 i32.const 0 i32.store8 offset=8",
+    ] {
+        let dirty = make(extra)?;
+        check(&dirty, padded, flexible)?;
+        assert!(
+            check(&dirty, padded, strict)
+                .unwrap_err()
+                .to_string()
+                .contains("outside permitted")
+        );
+        assert!(
+            dirty
+                .call("copy", &probe.inputs, Some((strict, 8)))
+                .is_err()
+        );
+    }
+    for extra in [
+        "i32.const 999999 i32.const 42 i32.store8",
+        "local.get 0 i32.const 0 i32.store8",
+        "local.get 2 i32.const 1 i32.sub i32.const 0 i32.store8",
+    ] {
+        assert!(check(&make(extra)?, padded, flexible).is_err());
+    }
+    Ok(())
 }

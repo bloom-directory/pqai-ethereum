@@ -1,3 +1,4 @@
+use crate::abi::{Effects, Probe};
 use crate::{Options, wasm::Candidate};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,7 @@ struct Export {
     name: String,
     abi: String,
     inputs: usize,
+    memory: Option<Effects>,
 }
 
 #[derive(Serialize)]
@@ -71,6 +73,7 @@ pub struct Cases<'a> {
     budget: usize,
     seen: BTreeSet<Kind>,
     errors: Vec<AbiError>,
+    probe: Option<Probe>,
 }
 
 impl Cases<'_> {
@@ -95,6 +98,16 @@ impl Cases<'_> {
         Ok(())
     }
 
+    pub fn probe(&mut self, inputs: Inputs, output: u32, scratch: u32) -> Result<()> {
+        ensure!(self.probe.is_none(), "duplicate buffer probe");
+        self.probe = Some(Probe {
+            inputs,
+            output,
+            scratch,
+        });
+        Ok(())
+    }
+
     pub fn abi_error(&mut self, name: &str, regions: impl Into<Vec<[u32; 2]>>, expected: i32) {
         self.errors.push(AbiError {
             name: name.into(),
@@ -110,6 +123,15 @@ impl Cases<'_> {
                 .iter()
                 .all(|kind| self.seen.contains(kind)),
             "need positive, boundary and negative examples"
+        );
+        let buffers = export.abi == "buffers";
+        ensure!(
+            buffers == export.memory.is_some(),
+            "only buffers require memory effects"
+        );
+        ensure!(
+            buffers == self.probe.is_some(),
+            "only buffers require a valid layout probe"
         );
         let mut names = BTreeSet::new();
         for case in &self.errors {
@@ -139,9 +161,13 @@ pub fn compare(
     export: &str,
     input: &Inputs,
     expected: &[u8],
-    scalar: bool,
+    effects: Option<Effects>,
 ) -> Result<()> {
-    let actual = candidate.call(export, input, scalar);
+    let actual = candidate.call(
+        export,
+        input,
+        effects.map(|policy| (policy, expected.len())),
+    );
     if actual.as_deref().ok() == Some(expected) {
         return Ok(());
     }
@@ -197,6 +223,10 @@ pub fn run(
         selected = true;
         let scalar = export.abi == "i64";
         ensure!(scalar || export.abi == "buffers", "unknown ABI {id}");
+        ensure!(
+            scalar == export.memory.is_none(),
+            "{id}: memory effects required only for buffer calls"
+        );
         let wasm = candidate.filter(|c| c.has(&export.name));
         if opts.selection == id && candidate.is_some() || opts.proved(&id) {
             ensure!(wasm.is_some(), "missing export for {id}");
@@ -228,7 +258,7 @@ pub fn run(
                     &export.name,
                     &inputs,
                     &answer,
-                    scalar,
+                    export.memory,
                 )?;
             }
             count += 1;
@@ -246,9 +276,45 @@ pub fn run(
             },
             seen: BTreeSet::new(),
             errors: vec![],
+            probe: None,
         };
         (adapter.cases)(&id, &mut cases).with_context(|| format!("cases for {id}"))?;
         cases.validate(&export)?;
+        if let Some(probe) = &cases.probe {
+            ensure!(
+                probe.inputs.len() == export.inputs,
+                "{id}: wrong probe arity"
+            );
+            let answer = (adapter.reference)(&id, &probe.inputs)?;
+            let layouts = probe.layouts(answer.len())?;
+            if let Some(c) = wasm {
+                for layout in &layouts {
+                    if let Err(error) = c.check_layout(
+                        &export.name,
+                        &layout.regions,
+                        layout.expected,
+                        &probe.inputs,
+                        &answer,
+                        export.memory,
+                    ) {
+                        save_failure(
+                            &serde_json::json!({"case":id,"upstream":opts.pin,"sha256":c.hashes,"export":export.name,"layout":layout,"input":probe.inputs,"answer":answer,"error":format!("{error:#}")}),
+                        )?;
+                        return Err(error)
+                            .with_context(|| format!("{id}: ABI layout {}", layout.name));
+                    }
+                }
+            }
+            println!(
+                "{id}: {} ABI layouts, {}",
+                layouts.len(),
+                if wasm.is_some() {
+                    "Wasm"
+                } else {
+                    "pending (no Wasm export)"
+                }
+            );
+        }
         if !cases.errors.is_empty() {
             if let Some(c) = wasm {
                 for case in &cases.errors {
@@ -293,12 +359,17 @@ mod tests {
             budget: 2,
             seen: BTreeSet::new(),
             errors: vec![],
+            probe: None,
         };
         let mut export = Export {
             name: "probe".into(),
             abi: "buffers".into(),
             inputs: 1,
+            memory: Some(toml::from_str(
+                "output=\"capacity\"\nscratch=\"writable\"\non_error=\"preserve\"",
+            )?),
         };
+        cases.probe(vec![vec![0]], 1, 0)?;
         for kind in [Kind::Positive, Kind::Boundary, Kind::Negative] {
             assert!(cases.validate(&export).is_err());
             cases.example(kind, vec![vec![]], Answer::Upstream)?;
@@ -332,6 +403,7 @@ mod tests {
             budget: 3,
             seen: BTreeSet::new(),
             errors: vec![],
+            probe: None,
         };
         cases.seeded(|s| vec![s.bytes(0, s.0 * 19)])?;
         assert_eq!(lengths, [0, 19, 38]);
@@ -341,6 +413,7 @@ mod tests {
             budget: 1,
             seen: BTreeSet::new(),
             errors: vec![],
+            probe: None,
         };
         assert!(
             bad.example(Kind::Positive, vec![], Answer::Upstream)

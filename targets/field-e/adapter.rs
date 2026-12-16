@@ -55,20 +55,13 @@ fn cases(id: &str, c: &mut Cases) -> Result<()> {
         .flat_map(u64::to_le_bytes)
         .collect(),
     )?;
-    c.abi_error("short-output", [[0, 24], [24, 23], [48, 0]], -1);
+    c.probe(vec![ascending], 24, 0)?;
+    // Length rules, empty regions and error precedence belong to this codec.
     c.abi_error("empty-output-at-input", [[0, 24], [0, 0], [8, 0]], -1);
     c.abi_error("input-ends-at-4g", [[4294967272, 24], [0, 8], [8, 0]], -1);
     c.abi_error("short-input", [[0, 23], [24, 24], [48, 0]], -2);
     c.abi_error("long-input", [[0, 25], [32, 24], [56, 0]], -2);
-    c.abi_error("unaligned-input", [[1, 24], [32, 24], [56, 0]], -2);
-    c.abi_error("unaligned-output", [[0, 24], [25, 24], [56, 0]], -2);
     c.abi_error("unaligned-empty-scratch", [[0, 24], [24, 24], [49, 0]], -2);
-    c.abi_error("input-past-4g", [[4294967280, 24], [0, 24], [24, 0]], -2);
-    c.abi_error("output-past-4g", [[0, 24], [4294967280, 24], [24, 0]], -2);
-    c.abi_error("scratch-past-4g", [[0, 24], [24, 24], [4294967288, 9]], -2);
-    c.abi_error("input-output-overlap", [[0, 24], [16, 24], [40, 0]], -2);
-    c.abi_error("input-scratch-overlap", [[0, 24], [24, 24], [16, 8]], -2);
-    c.abi_error("output-scratch-overlap", [[0, 24], [24, 32], [48, 8]], -2);
     c.abi_error(
         "overlap-before-short-output",
         [[0, 24], [16, 8], [24, 0]],

@@ -1,4 +1,5 @@
 // Bare core Wasm only. No WASI, filesystem, clock or network imports.
+use crate::abi::{Effects, OnError, Output, Scratch};
 use anyhow::{Context, Result, bail, ensure};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -137,6 +138,19 @@ impl Candidate {
 
     // Invoke the raw ABI without dereferencing a possibly invalid guest region.
     pub fn check_error(&self, export: &str, regions: &[[u32; 2]], expected: i32) -> Result<()> {
+        self.check_layout(export, regions, expected, &[], &[], None)
+    }
+
+    pub fn check_layout(
+        &self,
+        export: &str,
+        regions: &[[u32; 2]],
+        expected: i32,
+        inputs: &[Vec<u8>],
+        answer: &[u8],
+        effects: Option<Effects>,
+    ) -> Result<()> {
+        ensure!(regions.len() >= 2, "missing output and scratch");
         ensure!(
             self.root()
                 .imports()
@@ -150,6 +164,15 @@ impl Candidate {
         linker.define(&store, "env", "memory", memory)?;
         let function = self.resolve(&mut store, linker, export)?;
         let mut args = Vec::new();
+        // Mark adjacent bytes too, so clearing padding is observable.
+        for &[start, len] in regions {
+            let start = start as usize;
+            let end = (start + len as usize).min(memory.data_size(&store));
+            let data = memory.data_mut(&mut store);
+            let limit = (end + 8).min(data.len());
+            data[start.saturating_sub(8)..start].fill(0xc3);
+            data[end..limit].fill(0x3c);
+        }
         for &[start, len] in regions {
             args.extend([start, len].map(|n| Val::I32(n as i32)));
             // Seed both ends so even a store of zero can be observed. Clip
@@ -161,6 +184,13 @@ impl Candidate {
             bytes[..n].fill(0xa5);
             let tail = bytes.len() - n;
             bytes[tail..].fill(0x5a);
+        }
+        for (input, &[start, len]) in inputs.iter().zip(regions) {
+            if input.len() == len as usize
+                && start as usize + input.len() <= memory.data_size(&store)
+            {
+                memory.write(&mut store, start as usize, input)?;
+            }
         }
         // Snapshot only populated pages, but compare every page, including
         // memory outside all declared regions. No second 4 GiB allocation.
@@ -177,6 +207,34 @@ impl Candidate {
             actual == expected,
             "expected ABI status {expected}, got {actual}"
         );
+        let mut writable = Vec::new();
+        if actual >= 0 {
+            let policy = effects.context("missing memory effects")?;
+            let [out, capacity] = regions[regions.len() - 2];
+            let [scratch, size] = regions[regions.len() - 1];
+            ensure!(actual as u32 <= capacity, "result exceeds output capacity");
+            let start = out as usize;
+            ensure!(
+                memory.data(&store).get(start..start + actual as usize) == Some(answer),
+                "output differs from upstream"
+            );
+            let allowed = if policy.output == Output::Capacity {
+                capacity
+            } else {
+                actual as u32
+            };
+            writable.push(start..start + allowed as usize);
+            if policy.scratch == Scratch::Writable {
+                writable.push(scratch as usize..scratch as usize + size as usize);
+            }
+        } else if effects.is_some_and(|p| p.on_error == OnError::WithinBuffers) {
+            for &[start, size] in &regions[regions.len() - 2..] {
+                let end = start as usize + size as usize;
+                if end <= memory.data_size(&store) {
+                    writable.push(start as usize..end);
+                }
+            }
+        }
         for (i, (page, old)) in memory
             .data(&store)
             .chunks_exact(ZERO.len())
@@ -185,19 +243,32 @@ impl Candidate {
         {
             let old = old.as_deref().unwrap_or(ZERO);
             if page != old {
-                let offset = page.iter().zip(old).position(|(a, b)| a != b).unwrap();
-                bail!(
-                    "memory changed at byte {} on ABI error",
-                    i * ZERO.len() + offset
-                );
+                for (offset, (a, b)) in page.iter().zip(old).enumerate() {
+                    let index = i * ZERO.len() + offset;
+                    if a == b {
+                        continue;
+                    }
+                    let input = regions[..regions.len() - 2].iter().any(|&[start, size]| {
+                        (start as usize..start as usize + size as usize).contains(&index)
+                    });
+                    if input || !writable.iter().any(|range| range.contains(&index)) {
+                        bail!("memory changed at byte {index} outside permitted writes");
+                    }
+                }
             }
         }
         Ok(())
     }
 
     // Each input gets fresh instances. Providers are instantiated once, in dependency order.
-    pub fn call(&self, export: &str, inputs: &[Vec<u8>], scalar: bool) -> Result<Vec<u8>> {
+    pub fn call(
+        &self,
+        export: &str,
+        inputs: &[Vec<u8>],
+        guards: Option<(Effects, usize)>,
+    ) -> Result<Vec<u8>> {
         let mut store = Store::new(&self.engine, ());
+        let scalar = guards.is_none();
         store.set_fuel(if scalar { 10_000_000 } else { BUFFER_FUEL })?;
         let mut linker = Linker::new(&self.engine);
         let mut args = vec![];
@@ -206,6 +277,7 @@ impl Candidate {
         const SIZE: usize = 1usize << 32;
         const LIMIT: usize = 8 << 20;
         let mut memory = None;
+        let mut protected = vec![];
         if scalar {
             for word in inputs {
                 args.push(Val::I64(i64::from_le_bytes(word.as_slice().try_into()?)));
@@ -230,6 +302,28 @@ impl Candidate {
         }
         let function = self.resolve(&mut store, linker, export)?;
         let mut result = [Val::I32(0)];
+        // Keep ordinary generated cases cheap. Full page comparisons run on
+        // the layout probes, including the exact upper address boundary.
+        if let Some((policy, expected_len)) = guards {
+            let data = memory
+                .as_ref()
+                .context("expected buffer memory")?
+                .data_mut(&mut store);
+            let scratch = output + LIMIT;
+            if policy.output == Output::ReturnedLength {
+                ensure!(expected_len <= LIMIT, "answer exceeds output budget");
+                let tail = output + expected_len;
+                protected.push(tail..(tail + 64).min(scratch));
+                protected.push(tail.max(scratch - 64)..scratch);
+            }
+            if policy.scratch == Scratch::Preserve {
+                protected.push(scratch..(scratch + 64).min(SIZE));
+                protected.push(scratch.max(SIZE - 64)..SIZE);
+            }
+            for range in &protected {
+                data[range.clone()].fill(0xa5);
+            }
+        }
         function.call(&mut store, &args, &mut result)?;
         if scalar {
             return Ok(result[0]
@@ -244,6 +338,13 @@ impl Candidate {
             "invalid result length or resource error {length}"
         );
         let data = memory.unwrap().data(&store);
+        for range in protected {
+            ensure!(
+                data[range.clone()].iter().all(|&b| b == 0xa5),
+                "modified protected buffer near byte {}",
+                range.start
+            );
+        }
         let mut prev = 0;
         for (range, input) in regions.into_iter().zip(inputs) {
             ensure!(
