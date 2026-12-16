@@ -118,7 +118,7 @@ elif cmd == "pr create":
     (remote / "body").write_text(sys.stdin.read())
     print("https://github.com/org/repo/pull/7")
 elif cmd == "pr view":
-    print("7 true" if "isDraft" in " ".join(args) else (remote / "body").read_text())
+    print("7" if args[-1] == ".number" else "7 true" if "isDraft" in " ".join(args) else (remote / "body").read_text())
 elif cmd == "pr ready":
     (remote / "ready").touch()
 else:
@@ -143,7 +143,9 @@ else:
         remote = self.hosted_setup("alice")
         self.call("./ltp", "claim", "sample.size")
         self.assertIn("--head alice:sample-size-proof-alice ", (remote / "created").read_text())
+        self.assertIn("Confirmed proof claim for sample.size", self.call("./ltp", "confirm"))
         with patch.dict(os.environ, MARKER="claim-conflict"):
+            self.call("./ltp", "confirm", ok=False)
             self.call("./ltp", "submit", "--no-check", ok=False)
         self.assertFalse((remote / "ready").exists())
 

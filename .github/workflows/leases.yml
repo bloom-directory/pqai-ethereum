@@ -1,8 +1,14 @@
 name: Claim leases
+# leases.py uses this trusted event name and GitHub's run creation time for pushes.
+run-name: "Claim leases ${{ github.event.action || github.event_name }} #${{ github.event.number }}"
 
 on:
   schedule:
     - cron: "17 * * * *"
+  workflow_run:
+    workflows: ["Recheck proofs"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
   pull_request_target:
     types: [opened, edited, synchronize, ready_for_review, converted_to_draft, reopened, closed]
@@ -14,19 +20,23 @@ on:
 permissions:
   contents: read
   checks: read
+  actions: read
   issues: write
   pull-requests: write
-
-concurrency:
-  group: milestone-leases
-  cancel-in-progress: false
 
 jobs:
   reconcile:
     name: Confirm milestone claims
     if: >-
-      github.event_name != 'issue_comment' ||
-      (github.event.issue.pull_request && github.event.comment.user.type == 'User')
+      (github.event_name != 'issue_comment' ||
+       (github.event.issue.pull_request && github.event.comment.user.type == 'User')) &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)))
+    concurrency:
+      group: milestone-leases
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

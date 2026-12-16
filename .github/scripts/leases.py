@@ -10,7 +10,6 @@ from catalogue import read_plan
 from claims import CONFLICT, EXPIRED, api, confirmation, labels, owners, reservation
 
 LEASE = timedelta(days=2)
-CLOCK_SKEW = timedelta(minutes=5)
 
 
 def when(timestamp):
@@ -27,12 +26,23 @@ def idle(repo, pull, cutoff):
     # Only the claimant renews a claim. Someone asking whether it is still
     # active, or offering to take it over, must not keep it active.
     for comment in pages(f"issues/{number}/comments"):
-        if comment["user"]["login"] == author and when(comment["created_at"]) > cutoff:
+        if comment["user"]["login"] == author and cutoff < when(comment["created_at"]) <= cutoff + LEASE:
             return False
-    # Commit dates come from the contributor's clock. Ignore any ahead of now.
-    latest = cutoff + LEASE + CLOCK_SKEW
-    return not any(cutoff < when(c["commit"]["committer"]["date"]) <= latest
-                   for c in pages(f"pulls/{number}/commits"))
+    # The run exists even if concurrency coalesced its pending job. A rerun
+    # retains created_at. Never use contributor-controlled Git timestamps.
+    since = quote(">" + cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"), safe="")
+    path = ("actions/workflows/leases.yml/runs?event=pull_request_target"
+            f"&actor={quote(author, safe='')}&created={since}&per_page=100")
+    runs = json.loads(api(repo, path, "--paginate", "--slurp"))
+    for page in runs:
+        for run in page["workflow_runs"]:
+            if (run["display_title"] == f"Claim leases synchronize #{number}"
+                    and run["actor"]["login"] == author
+                    and cutoff < when(run["created_at"]) <= cutoff + LEASE):
+                return False
+    if runs and runs[0]["total_count"] > sum(len(page["workflow_runs"]) for page in runs):
+        raise RuntimeError(f"Incomplete GitHub activity for #{number}, retry before expiring")
+    return True
 
 
 def change(repo, pull, label, add=True):
@@ -54,7 +64,7 @@ def release_closed(repo, marker):
     path = f"issues?state=closed&labels={quote(marker, safe='')}&per_page=100"
     for page in json.loads(api(repo, path, "--paginate", "--slurp")):
         for issue in page:
-            if issue.get("pull_request", {}).get("merged_at") is None:
+            if "pull_request" in issue and issue["pull_request"].get("merged_at") is None:
                 change(repo, issue, marker, False)
 
 
@@ -125,10 +135,13 @@ def reconcile(repo, pulls, ready, now):
             change(repo, pull, marker)
 
 
-if __name__ == "__main__":
-    repo = os.environ["GH_REPO"]
+def sync(repo):
     proved, pulls = hosted(repo, allow_pending=True)
     if proved is None:
         print("Waiting for the new main revision's Milestone replay. Retry on the next reconciliation.")
-        raise SystemExit(0)
+        return
     reconcile(repo, pulls, set(available(read_plan(), proved)), datetime.now(timezone.utc))
+
+
+if __name__ == "__main__":
+    sync(os.environ["GH_REPO"])

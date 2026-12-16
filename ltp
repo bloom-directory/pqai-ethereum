@@ -22,6 +22,7 @@ Usage: ./ltp <command> [options]
   claim <milestone> [--scope] [--dry-run]
                                Reserve one listed milestone on a local branch
                                or a confirmed GitHub draft PR.
+  confirm                      Recheck the existing draft on this branch.
   check [target] [--native]    Replay ./verify <target> exactly as
                                CI does, from the working tree. --native uses
                                $WASMCERT and the local opam switch instead
@@ -240,7 +241,7 @@ EOF
     printf '%s\n' "$url"
     note "Waiting for CI to confirm $task..."
     python3 -B "$root/.github/scripts/claims.py" "$UPSTREAM" "${url##*/}" "$kind" "$task" --wait
-    note "claimed $task. Drafts expire after two days without a commit or a comment from you."
+    note "claimed $task. Drafts expire after two days without a push or PR comment from you."
 }
 
 # The remote that points at $UPSTREAM, for example `upstream` in a clone made
@@ -387,6 +388,15 @@ pr_head() {
     esac
 }
 
+cmd_confirm() {
+    [ "$#" = 0 ] || die "usage: ./ltp confirm"
+    local_only && die "local claims need no confirmation"
+    branch=$(git -C "$root" rev-parse --abbrev-ref HEAD)
+    number=$(gh pr view "$(pr_head "$branch")" --repo "$UPSTREAM" --json number --jq .number) ||
+        die "no pull request for branch $branch"
+    python3 -B "$root/.github/scripts/claims.py" "$UPSTREAM" "$number" --confirm
+}
+
 cmd_submit() {
     local_only && die "local claim: commit your work for review; submit needs a GitHub remote"
     check=1 dry=0
@@ -440,6 +450,7 @@ case $command in
     scopes|accept) cmd_accept "$@" ;;
     test) exec bash "$root/tests/run.sh" "$@" ;;
     next) cmd_next "$@" ;;
+    confirm) cmd_confirm "$@" ;;
     claim) cmd_claim "$@" ;;
     check) cmd_check "$@" ;;
     submit) cmd_submit "$@" ;;

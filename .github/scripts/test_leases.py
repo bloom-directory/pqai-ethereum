@@ -29,6 +29,16 @@ class LeaseTests(unittest.TestCase):
     def run_claims(self, *pulls):
         leases.reconcile("org/repo", pulls, {TASK, ("proof", "sample.other")}, NOW)
 
+    def test_pending_replay_then_confirmation(self):
+        draft = dict(pull(7), created_at=datetime.now(timezone.utc).isoformat())
+        plan = {"targets": [{"milestones": [dict(id=TASK[1], scope="registered", requires=[])]}]}
+        with patch.object(leases, "hosted", side_effect=[(None, []), (set(), [draft])]), \
+                patch.object(leases, "read_plan", return_value=plan):
+            leases.sync("org/repo")
+            self.api.assert_not_called()
+            leases.sync("org/repo")
+            self.assertEqual(claims.labels(draft), {MARK})
+
     def test_simultaneous_claims_and_independent_sibling(self):
         for order in [(1, 2), (2, 1)]:
             first, second = pull(order[0]), pull(order[1])
@@ -62,16 +72,26 @@ class LeaseTests(unittest.TestCase):
             comment = dict(user=dict(login=login, type=kind), created_at=NOW.isoformat())
             self.api.side_effect = [json.dumps([[comment]]), "[]"]
             self.assertEqual(leases.idle("org/repo", p, cutoff), login != "claimant")
-        commit = dict(commit=dict(committer=dict(date=NOW.isoformat())))
-        self.api.side_effect = ["[]", json.dumps([[], [commit]])]
-        self.assertFalse(leases.idle("org/repo", p, cutoff))
 
-    def test_commit_dates_ahead_of_now_are_not_activity(self):
+    def test_only_recent_github_author_pushes_renew(self):
         cutoff = NOW - leases.LEASE
-        for ahead, expected in [(timedelta(minutes=1), False), (timedelta(days=1), True)]:
-            commit = dict(commit=dict(committer=dict(date=(NOW + ahead).isoformat())))
-            self.api.side_effect = ["[]", json.dumps([[commit]])]
-            self.assertEqual(leases.idle("org/repo", pull(1, days=2), cutoff), expected)
+        run = dict(actor=dict(login="claimant"), display_title="Claim leases synchronize #1",
+                   created_at=NOW.isoformat())
+        for change, idle in [({}, False), ({"actor": {"login": "other"}}, True),
+                             ({"display_title": "Claim leases synchronize #2"}, True),
+                             ({"display_title": "Claim leases edited #1"}, True),
+                             ({"created_at": cutoff.isoformat()}, True),
+                             ({"created_at": (NOW + timedelta(days=1)).isoformat()}, True)]:
+            with self.subTest(change=change):
+                pages = [dict(total_count=1, workflow_runs=[]), dict(total_count=1, workflow_runs=[run | change])]
+                self.api.side_effect = ["[]", json.dumps(pages)]
+                self.assertEqual(leases.idle("org/repo", pull(1, days=3), cutoff), idle)
+                self.assertIn("runs?event=pull_request_target&actor=claimant", self.api.call_args.args[1])
+
+    def test_incomplete_activity_cannot_expire_a_draft(self):
+        self.api.side_effect = ["[]", json.dumps([dict(total_count=1001, workflow_runs=[])])]
+        with self.assertRaisesRegex(RuntimeError, "Incomplete GitHub activity"):
+            leases.idle("org/repo", pull(1, days=3), NOW - leases.LEASE)
 
     def test_idle_draft_released_and_late_activity_cannot_displace_successor(self):
         old = pull(1, tags=[MARK], days=3)
