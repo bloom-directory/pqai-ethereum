@@ -49,10 +49,6 @@ jobs:
           if git cat-file -e "$BASE_SHA:targets/$TARGET/verify.conf" 2>/dev/null; then
             exit 0
           fi
-          if git cat-file -e "$BASE_SHA:.github/targets.json" 2>/dev/null &&
-            git show "$BASE_SHA:.github/targets.json" | jq -e --arg target "$TARGET" '.targets | has($target)' >/dev/null; then
-            exit 0
-          fi
           echo "::error::$TARGET has no proof replay on the base branch. Land its scope and replay setup first."
           exit 1
       - name: Pull checker image

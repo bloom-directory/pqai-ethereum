@@ -501,6 +501,36 @@ class FakeToolchainTests(unittest.TestCase):
             check(self.config, {"sample": {"proved": ["sample.second"]}})
         check(self.config, {"sample": {"proved": ["sample.first", "sample.second"]}})
 
+    def test_workspace_bindings(self):
+        consumer = self.tree / "targets/consumer"
+        consumer.mkdir()
+        (consumer / "milestones.json").write_text(json.dumps({"milestones": [
+            milestone("consumer", "use")]}))
+        registry = consumer / "verify.conf"
+        config = ("proof Use\nstatement Specs.Use.accepted\nsource targets/consumer\n"
+                  "contract Use targets/consumer/Contract.v\nartifact own targets/consumer/use.wat\n")
+        for change, error in [
+            (config.replace("contract Use", "contract SampleContract"), "Conflicting contract"),
+            (config.replace("artifact own", "artifact sample_bytes"), "Conflicting artifact"),
+            (config.replace("proof Use", "proof Sample"), "Conflicting proof"),
+            (config + "artifact alias targets/sample/sample.wat\n", "Conflicting artifact path"),
+            (config + "artifact extra targets/consumer/more.wat\n", "exactly one owned"),
+            (config.replace("targets/consumer/use.wat", "targets/sample/other.wat"), "exactly one owned"),
+        ]:
+            with self.subTest(change=change), self.assertRaisesRegex(Rejected, error):
+                registry.write_text(change)
+                accept["load_config"](self.tree)
+
+        registry.write_text(config + "source targets/sample\n"
+                            "contract SampleContract targets/sample/Contract.v\n"
+                            "artifact sample_bytes targets/sample/sample.wat\n")
+        accept["load_config"](self.tree)
+        (consumer / "Helper.v").write_text("")
+        (self.tree / "targets/sample/Helper.v").write_text("")
+        registry.write_text(config)
+        with self.assertRaisesRegex(Rejected, "Conflicting proof Helper"):
+            accept["load_config"](self.tree)
+
     def test_cross_target_artifact_and_credit(self):
         consumer = self.tree / "targets/consumer"
         consumer.mkdir()
