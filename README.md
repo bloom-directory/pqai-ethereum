@@ -4,9 +4,9 @@ This project builds an independent WebAssembly verifier for leanVM execution pro
 
 ## First claim
 
-For hosted work, authenticate GitHub CLI with `gh auth login`. Use a writable fork as `origin` and `bloom-directory/pqai-ethereum` as `upstream`, or a writable clone of the project. Start from the exact upstream main commit with clean targets and catalogue. Discovery requires that revision’s successful Milestone replay. See [claim setup](CONTRIBUTING.md#claim-a-milestone).
+For hosted work, authenticate GitHub CLI with `gh auth login`. Use a writable personal fork as `origin` and `bloom-directory/pqai-ethereum` as `upstream`, or a writable clone of the project. Start from the exact upstream main commit with a clean working tree. Claim one milestone and wait for CI confirmation. Drafts expire after two idle days. Discovery requires that revision’s successful Milestone replay. See [claim setup](CONTRIBUTING.md#claim-a-milestone).
 
-[**field-k.add**](targets/field-k/SPEC.md) asks for one pure Wasm export and a proof that every call terminates with the right 64-bit sum. It unlocks `field-k.mul` in the same module.
+[**field-k.add**](targets/field-k/SPEC.md) asks for one pure Wasm export and a proof that every call terminates with the right sum. Addition in this field is carry-less XOR, not integer `i64.add`. It unlocks `field-k.mul` in the same module.
 
 ```sh
 ./ltp next

@@ -19,11 +19,9 @@ Usage: ./ltp <command> [options]
 
   next [--all] [--scope]       List available proof or scope milestones nobody has
                                claimed and print the best next one.
-  claim <target>[.<milestone>] [--scope] [--dry-run]
-                               Claim on a local branch without origin, or
-                               open a draft pull request that claims the
-                               target, or one milestone of it such as
-                               field-k.add (Contribution: proof, or scope).
+  claim <milestone> [--scope] [--dry-run]
+                               Reserve one milestone such as field-k.add on a
+                               local branch or a confirmed GitHub draft PR.
   check [target] [--native]    Replay ./verify <target> exactly as
                                CI does, from the working tree. --native uses
                                $WASMCERT and the local opam switch instead
@@ -75,23 +73,14 @@ board() {
     fi
 }
 
-# claim_obligation <tag>: the milestone a claim tag names, or empty when it
-# claims the whole target.
 claim_obligation() {
-    case $1 in
-        *+*) o=${1#*+}; printf '%s\n' "${o%@*}" ;;
-        *) printf '\n' ;;
-    esac
+    suffix=${1#*+}
+    printf '%s\n' "${suffix%@*}"
 }
 
-# conflicts <tag> <obligation>: whether an active claim tag blocks a claim on
-# <obligation> (empty for the whole target). A whole-target claim blocks
-# everything, and so does a claim on any milestone block a whole-target
-# claim. Milestone claims only block the same milestone.
 conflicts() {
     case $1 in *:expired*) return 1 ;; esac
-    held=$(claim_obligation "$1")
-    [ -z "$held" ] || [ -z "$2" ] || [ "$held" = "$2" ]
+    [ "$(claim_obligation "$1")" = "$2" ]
 }
 
 cmd_next() {
@@ -107,7 +96,6 @@ cmd_next() {
     free=$(printf '%s\n' "$rows" | while read -r name claim candidates listed; do
         [ "$candidates" != - ] || continue
         for wanted in $(printf '%s' "$candidates" | tr ',' ' '); do
-            [ "$wanted" = - ] && wanted=
             blocked=0
             if [ "$claim" != - ]; then
                 for c in $(printf '%s' "$claim" | tr ',' ' '); do
@@ -140,19 +128,16 @@ cmd_claim() {
             --proof) kind=proof ;;
             --dry-run) dry=1 ;;
             -*) die "claim: unknown option $arg" ;;
-            *) [ -z "$target" ] || die "claim: one target at a time"; target=$arg ;;
+            *) [ -z "$target" ] || die "claim: one milestone at a time"; target=$arg ;;
         esac
     done
-    [ -n "$target" ] || die "usage: ./ltp claim <target>[.<milestone>] [--scope] [--dry-run]"
-    obligation=
-    case $target in
-        *.*) obligation=$target target=${target%%.*} ;;
-    esac
-    printf '%s' "$target" | grep -Eq '^[a-z0-9]+(-[a-z0-9]+)*$' || die "bad target id: $target"
-    if [ -n "$obligation" ]; then
-        printf '%s' "$obligation" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || die "bad milestone id: $obligation"
-    fi
+    obligation=$target
+    target=${obligation%%.*}
+    printf '%s' "$obligation" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+$' ||
+        die "claim one milestone, e.g. ./ltp claim field-k.add [--scope] [--dry-run]"
     need git
+    changes=$(git -C "$root" status --porcelain)
+    [ -z "$changes" ] || die "commit or stash changes first"
     me=local
     if ! local_only; then
         need gh "https://cli.github.com/"
@@ -163,41 +148,22 @@ cmd_claim() {
     line=$(printf '%s\n' "$rows" | awk -v t="$target" '$1 == t') || true
     [ -n "$line" ] || die "$target is not in catalogue.json"
     set -- $line
-    claim=$2 candidates=$3 listed=$4
-    if [ -z "$obligation" ] && [ "$candidates" = - ]; then
-        die "$target has no ready milestones"
-    fi
-    task=$target
-    if [ -n "$obligation" ]; then
-        task=$obligation
-        entry=$(printf '%s' "$listed" | tr ',' '\n' | awk -F: -v id="$obligation" '$1 == id') || true
-        case $obligation in "$target".*) ;; *) die "$obligation is not a milestone of $target" ;; esac
-        if [ -z "$entry" ]; then
-            # A new milestone needs a catalogue entry before registration.
-            die "add $obligation to catalogue.json before claiming it"
-        else
-            ostatus=$(printf '%s' "$entry" | cut -d: -f2)
-            ocontract=$(printf '%s' "$entry" | cut -d: -f3)
-            if [ "$kind" = scope ] && [ "$ocontract" = 1 ]; then
-                die "$obligation already has a registered scope"
-            fi
-            [ "$ostatus" != proved ] || die "$obligation is already proved"
-            [ "$ostatus" != blocked ] || die "$obligation has unmet prerequisites"
-            if [ "$kind" = proof ] && [ "$ocontract" != 1 ]; then
-                die "$obligation has no contract yet: ./ltp claim $obligation --scope"
-            fi
-        fi
-    elif [ "$kind" = proof ] && { [ ! -f "$root/targets/$target/Contract.v" ]; }; then
-        die "$target needs a scope first: ./ltp claim $target --scope"
-    fi
+    claim=$2 listed=$4
+    task=$obligation
+    entry=$(printf '%s' "$listed" | tr ',' '\n' | awk -F: -v id="$obligation" '$1 == id') || true
+    [ -n "$entry" ] || die "add $obligation to catalogue.json before claiming it"
+    case "$kind:${entry#*:}" in
+        scope:scope:0|proof:open:1) ;;
+        scope:*:1) die "$task already has a registered scope" ;;
+        proof:scope:0) die "$task has no contract yet: ./ltp claim $task --scope" ;;
+        *:proved:*) die "$task is already proved" ;;
+        *) die "$task has unmet prerequisites" ;;
+    esac
     handoff=
     if [ "$claim" != - ]; then
         for c in $(printf '%s' "$claim" | tr ',' ' '); do
             num=${c%%[:@+]*} who=${c##*@}
             held=$(claim_obligation "$c")
-            if [ "$who" = "$me" ] && [ "$held" = "$obligation" ]; then
-                die "you already hold $num on $task (one claim per contributor per task)"
-            fi
             case $c in
                 *:expired*)
                     if [ "$held" = "$obligation" ]; then handoff="${handoff:+$handoff, }$num"; fi
@@ -205,39 +171,35 @@ cmd_claim() {
             esac
             conflicts "$c" "$obligation" || continue
             if [ "$who" = "$me" ]; then
-                die "you hold $num on ${held:-all of $target}, which overlaps $task"
+                die "you hold $num on $held, which overlaps $task"
             fi
-            die "${held:-$target} is claimed by $who in $num. Pick another (./ltp next) or ask on that PR."
+            die "$held is claimed by $who in $num. Pick another (./ltp next) or ask on that PR."
         done
     fi
 
-    branch=$(git -C "$root" rev-parse --abbrev-ref HEAD)
-    # Reuse the current branch only when it is already about this target.
-    slug=$(printf '%s' "$task" | tr '.' '-')
-    case $branch in
-        *"$slug"*) newbranch=0 ;;
-        *) branch="$slug-$kind" newbranch=1 ;;
-    esac
     if local_only; then
         branch="claim/$task"
         if [ "$dry" = 1 ]; then
             printf 'Would create local branch %s from main (no push or PR)\n' "$branch"
             printf 'Target: %s\nContribution: %s\n' "$target" "$kind"
-            [ -z "$obligation" ] || printf 'Obligation: %s\n' "$obligation"
+            printf 'Obligation: %s\n' "$obligation"
             return 0
         fi
-        [ -z "$(git -C "$root" status --porcelain)" ] || die "commit or stash changes first"
         git -C "$root" switch --no-track -c "$branch" main
         return
     fi
-    origin=$(git -C "$root" remote get-url origin)
-    owner=$(printf '%s\n' "$origin" | sed -E 's#^(git@github\.com:|https://github\.com/|ssh://git@github\.com/)##; s#/.*##')
     upstream=$(upstream_remote)
+    branch="$(printf '%s' "$task" | tr '.' '-')-$kind-$me"
+    head=$(pr_head "$branch")
+    case $head in
+        *:*) [ "$(gh api "users/${head%%:*}" --jq .type)" = User ] ||
+            die "use a personal fork or the upstream repository as origin" ;;
+    esac
     agent=${LTP_AGENT:-none} model=${LTP_MODEL:-none}
     body=$(cat <<EOF
 Target: $target
-Contribution: $kind${obligation:+
-Obligation: $obligation}
+Contribution: $kind
+Obligation: $obligation
 
 ## Scope
 
@@ -260,24 +222,25 @@ EOF
 )
     title="Claim $task ($kind)"
     if [ "$dry" = 1 ]; then
-        printf 'Would create branch %s from %s/main: %s\n' "$branch" "$upstream" "$([ "$newbranch" = 1 ] && echo yes || echo "no, using the current branch")"
-        printf 'Would push %s to origin (%s) and open a draft PR on %s, head %s:%s\n' "$branch" "$owner" "$UPSTREAM" "$owner" "$branch"
+        printf 'Would create branch %s from %s/main\n' "$branch" "$upstream"
+        printf 'Would push to origin and open a draft PR on %s, head %s\n' "$UPSTREAM" "$head"
         printf 'Title: %s\n---\n%s\n' "$title" "$body"
         return
     fi
     git -C "$root" fetch --quiet "$upstream" main
     [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse "$upstream/main")" ] ||
         die "upstream main changed during claim; update and retry"
-    if [ "$newbranch" = 1 ]; then
-        git -C "$root" switch --quiet --no-track -c "$branch" "$upstream/main"
-    fi
-    if [ "$(git -C "$root" rev-list --count "$upstream/main"..HEAD 2>/dev/null || echo 0)" = 0 ]; then
-        git -C "$root" commit --quiet --allow-empty -m "Claim $task ($kind)"
-    fi
+    git -C "$root" switch --quiet --no-track -c "$branch" "$upstream/main"
+    git -C "$root" commit --quiet --allow-empty -m "Claim $task ($kind)"
+    git -C "$root" diff --quiet "$upstream/main" HEAD ||
+        die "claim commit includes changes. Inspect the branch before continuing"
     git -C "$root" push --quiet -u origin "HEAD:$branch"
-    printf '%s\n' "$body" | gh pr create --repo "$UPSTREAM" --draft --base main \
-        --head "$owner:$branch" --title "$title" --body-file -
-    note "claimed $task. Push or comment at least weekly to keep the claim; see CONTRIBUTING.md."
+    url=$(printf '%s\n' "$body" | gh pr create --repo "$UPSTREAM" --draft --base main \
+        --head "$head" --title "$title" --body-file -)
+    printf '%s\n' "$url"
+    note "Waiting for CI to confirm $task..."
+    python3 -B "$root/.github/scripts/claims.py" "$UPSTREAM" "${url##*/}" "$kind" "$task" --wait
+    note "claimed $task. Drafts expire after two days without a commit or a comment from you."
 }
 
 # The remote that points at $UPSTREAM, for example `upstream` in a clone made
@@ -438,7 +401,7 @@ cmd_submit() {
     need gh "https://cli.github.com/"
     branch=$(git -C "$root" rev-parse --abbrev-ref HEAD)
     pr=$(gh pr view "$(pr_head "$branch")" --repo "$UPSTREAM" --json number,isDraft,body \
-        --jq '"\(.number) \(.isDraft)"') || die "no pull request for branch $branch; run ./ltp claim <target>"
+        --jq '"\(.number) \(.isDraft)"') || die "no pull request for branch $branch; run ./ltp claim <milestone>"
     set -- $pr
     number=$1 draft=$2
     body=$(gh pr view "$number" --repo "$UPSTREAM" --json body --jq .body)
@@ -453,6 +416,10 @@ cmd_submit() {
     fi
     if [ "$check" = 1 ] && [ "$kind" = proof ]; then
         "$root/ltp" check "$target"
+    fi
+    if [ "$kind" != maintenance ]; then
+        obligation=$(printf '%s\n' "$body" | awk '/^Obligation:/ {print $2}' | tr -d '\r')
+        python3 -B "$root/.github/scripts/claims.py" "$UPSTREAM" "$number" "$kind" "$obligation"
     fi
     if [ "$dry" = 1 ]; then
         printf 'Would push %s and mark #%s (%s, %s, draft=%s) ready for review\n' "$branch" "$number" "$target" "$kind" "$draft"

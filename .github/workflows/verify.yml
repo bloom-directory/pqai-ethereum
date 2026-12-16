@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: proof-review-${{ github.event.pull_request.number }}
@@ -26,6 +27,17 @@ jobs:
       - name: Validate target and contribution type
         id: submission
         run: python3 .github/scripts/validate-submission.py
+      - name: Require the confirmed milestone owner
+        if: steps.submission.outputs.kind == 'scope' || steps.submission.outputs.kind == 'proof'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          KIND: ${{ steps.submission.outputs.kind }}
+          KEY: ${{ steps.submission.outputs.obligation }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git show "$BASE_SHA:.github/scripts/claims.py" > "$RUNNER_TEMP/claims.py"
+          python3 -I "$RUNNER_TEMP/claims.py" "$GITHUB_REPOSITORY" "$NUMBER" "$KIND" "$KEY" --wait
       - name: Require proof replay on the base branch
         if: steps.submission.outputs.kind == 'proof'
         env:
@@ -79,7 +91,7 @@ jobs:
       # The acceptance check runs the base branch's checker, verify.conf,
       # milestones.json, allowlist and Contract.v files. Only the proof
       # sources and .wat files come from the pull request. It requires the
-      # named milestone when supplied, at least one checked milestone,
+      # named milestone, at least one checked milestone,
       # and every milestone the base branch proves.
       - name: Check the ${{ steps.submission.outputs.target }} proof against its contract
         if: steps.submission.outputs.kind == 'proof'

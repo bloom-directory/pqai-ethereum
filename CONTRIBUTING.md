@@ -2,11 +2,13 @@
 
 ## Claim a milestone
 
-Run `./ltp next --all` and read the target files. The registry uses hyphenated target IDs and dotted milestone IDs. A claim without a milestone covers the whole target.
+Run `./ltp next --all` and read the target files. The registry uses hyphenated target IDs and dotted milestone IDs. Reserve exactly one dotted milestone per PR. Other milestones in the same directory stay available. Coordinate changes to shared files with their authors.
 
 With no origin, `./ltp claim field-k.add` creates a branch from local main. Branches under `claim/` reserve work across this repository’s worktrees. Keep the branch until review or handoff. Removing or renaming it releases the reservation. Local mode has no timed expiry or cross-clone synchronization and reads registered scopes without hosted proof credit. Check the replay before starting work on a previously implemented target.
 
-With an origin, the CLI uses authenticated GitHub CLI and defaults to `bloom-directory/pqai-ethereum`. Set `PQAI_REPO=owner/repo` for another upstream. Configure origin as your writable fork or the project itself and add an upstream remote for a fork. For a fork, run `git fetch upstream main` then `git switch main` and `git merge --ff-only upstream/main`. Use `origin` instead for a direct clone. Hosted discovery and claims require HEAD at the checked revision with a clean registry. If the report is pending or failed, inspect Recheck proofs before retrying. A scope claim is available only before registration. The CLI reads open PRs and the main revision’s Milestone replay check. A draft claim expires after seven days without a commit or a comment from its author. A new commit or a comment from the author renews it. Check for a newer claim before renewing.
+With an origin, the CLI uses authenticated GitHub CLI and defaults to `bloom-directory/pqai-ethereum`. Set `PQAI_REPO=owner/repo` for another upstream. Configure origin as your writable personal fork or the project itself and add an upstream remote for a fork. For a fork, run `git fetch upstream main` then `git switch main` and `git merge --ff-only upstream/main`. Use `origin` instead for a direct clone. Hosted discovery and claims require HEAD at the checked revision with a clean registry. Claiming also requires a fully clean working tree. Organisation-owned forks are rejected before a push. If the report is pending or failed, inspect Recheck proofs before retrying. A scope claim is available only before registration. The CLI reads open PRs and the main revision’s Milestone replay check. Run `./ltp claim <id>` for a proof or add `--scope` for a scope. Wait for CI to confirm the draft with `claim:<kind>:<id>` before starting. Among simultaneous eligible claims, the lowest PR number wins. A confirmed owner keeps priority. Close a losing `claim-conflict` PR and choose another milestone. If the CLI times out, check the draft and Claim leases workflow before retrying. Keep the claim fields fixed. Both `./ltp submit` and CI recheck ownership.
+
+Drafts expire after **48 hours** without a commit or a comment from their author. CI checks hourly and on PR activity. Once labelled `claim-expired`, a draft may renew on new activity only if the milestone is still free. Wait for confirmation again. Ready PRs do not expire. Closing a PR releases its claim.
 
 A proof PR has these lines once each, with accurate attribution. Set LTP_AGENT and LTP_MODEL before claiming or edit the draft. Use none for unaided work and unknown for an unknown model.
 
@@ -38,7 +40,7 @@ Keep proof changes under the target directory. Preserve existing proofs. Do not 
 
 To release partial work, commit it and leave a handoff in the draft with the ID, branch and SHA, completed work, reproduction commands, first failing goal or error, next step and contributor credits. Close the draft to release the claim. For local work, share the commit and rename the branch outside `claim/`.
 
-To take over, check `./ltp next --all` and the previous draft. Wait for closure or expiry. Link the old PR from the new claim. Start from current main, bring over useful commits with attribution, rerun the checks and record any remaining gaps. An expired claim transfers no proof credit.
+To take over, check `./ltp next --all` and the previous draft. Wait for closure or expiry. Link the old PR from the new claim and wait for CI confirmation. Start from current main, bring over useful commits with attribution, rerun the checks and record any remaining gaps. An expired claim transfers no proof credit.
 
 ## Scope an implementation
 
@@ -58,7 +60,11 @@ The scope contributor supplies the reference binding and coverage plan under the
 
 ### Shared proof steps
 
-Declare `source proof` in verify.conf and use `From PQAI Require Import Steps.` in a proof module. [Steps.v](proof/Steps.v) covers WasmCert reductions including i32 and i64 operations. Proving a step still leaves the obligation to handle every possible successor. Keep target-specific lemmas in the target.
+Declare `source proof` in verify.conf. Import the modules you need with `From PQAI Require Import Steps Determinacy Termination.` Keep target-specific lemmas in the target.
+
+- [Steps.v](proof/Steps.v) constructs WasmCert reductions and execution traces, including i32 and i64 operations.
+- [Determinacy.v](proof/Determinacy.v) uses `step_focus` to constrain possible successors at the first non-value instruction. Check the cases in `allowed` before extending the proof to a new instruction.
+- [Termination.v](proof/Termination.v) lifts a unique step into a proof covering every execution. Supply your contract’s termination predicate and step constructor. [FieldK.v](targets/field-k/FieldK.v) uses `native_call`, `local_get_code`, `binop_i64_code` and `returned` for a single-result function. The target must still establish the final state and linking.
 
 ### Evolving a proved milestone
 

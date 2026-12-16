@@ -584,9 +584,9 @@ def check_target(config, name, trusted, submission, image, any_wasm_tools, allow
 
 
 def required_milestones(target, obligation, base_proved):
-    """Preserve existing proofs and require the named milestone when given."""
+    """Preserve existing proofs and require the named milestone."""
     ids = [entry["id"] for entry in target["milestones"]]
-    if obligation and obligation not in ids:
+    if obligation not in ids:
         raise Rejected(f"{obligation} is not a milestone in the base branch's milestones.json. "
                        "Land its scope first.")
     return [identifier for identifier in ids if identifier == obligation or identifier in base_proved]
@@ -738,7 +738,7 @@ def main(argv=None):
     parser.add_argument("--require", choices=["checked", "claim"], default="checked",
                         help="checked: every milestone the proof defines must check (default). "
                         "claim: require at least one checked milestone, the named milestone "
-                        "when supplied, and every milestone the trusted tree proves")
+                        "and every milestone the trusted tree proves")
     parser.add_argument("--obligation", default="", help="the milestone a proof pull request claims")
     args = parser.parse_args(argv)
     if args.preserve_from and not args.all:

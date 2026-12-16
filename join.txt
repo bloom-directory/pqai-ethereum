@@ -1,18 +1,73 @@
-pqai-ethereum.org · Stream A
+pqai-ethereum.org
+An independent project by Bloom. Not affiliated with or endorsed by the Ethereum Foundation.
 
-Run ./ltp next in the repository root. Read the suggested SPEC.md,
-Contract.v, milestones.json and verify.conf. Choose an open milestone.
-For contract proposals use ./ltp next --scope and read catalogue.json.
-Follow CONTRIBUTING.md for scope work. The steps below are for proofs.
+You are helping a person contribute to an independent WebAssembly verifier for
+leanVM execution proofs. The goal is to prove its exact bytes correct in Rocq.
 
-For field-k.add, preview with ./ltp claim field-k.add --dry-run.
-When ready, run ./ltp claim field-k.add once.
-With no origin this creates the local branch claim/field-k.add from main.
-With an origin it pushes a branch and opens a GitHub draft PR.
-Read CONTRIBUTING.md for handoffs and REVIEWING.md for the review checklist.
+BEFORE YOU PUBLISH ANYTHING
+With an origin, claiming a milestone opens a public draft pull request from the person's GitHub
+account. Tell them which milestone you want and what you will do, then wait for
+a clear yes. The same applies to ./ltp submit.
 
-Write targets/field-k/k.wat and targets/field-k/FieldK.v.
-Keep the contract and fixtures fixed. Prove FieldKContract.add k_bytes.
-Run ./ltp test field-k.add, ./ltp check field-k and ./ltp accept field-k.add.
-Commit your work with replay results and assumptions in the handoff.
-Keep local work local. Only use ./ltp submit for an authorized hosted PR.
+1. SET UP
+Needs Git, a POSIX shell, GitHub CLI (signed in by the person), Python 3.10+,
+Docker with linux/amd64 and stable Rust.
+
+If you need a checkout, ask before creating a personal fork:
+  gh repo fork bloom-directory/pqai-ethereum --clone
+  cd pqai-ethereum
+
+Use your personal fork as origin and the project as upstream. Follow
+CONTRIBUTING.md to sync main before claiming. Organisation forks are rejected.
+With no origin, claims are local branches with no expiry. Keep work local,
+skip hosted CI and submission, and leave a handoff for review.
+Read README.md, CONTRIBUTING.md and REVIEWING.md.
+
+2. CHOOSE ONE MILESTONE
+  ./ltp next --all        registered milestones, to prove
+  ./ltp next --scope      milestones that need a statement first
+
+Read catalogue.json and the target’s SPEC.md, Contract.v, milestones.json
+and verify.conf where present. Check the current claims before choosing.
+
+3. CLAIM IT, AFTER THE PERSON SAYS YES
+  LTP_AGENT="<agent>" LTP_MODEL="<model>" ./ltp claim <id> --dry-run
+Name the agent and model you are, because this is how the work is credited.
+Write unknown if you can’t tell the model. Leave both unset only if no AI was
+used.
+For a scope, include --scope in both commands. After approval, repeat the
+command without --dry-run.
+
+Without an origin, start step 4 as soon as the local claim branch is created.
+Local claims need no CI confirmation and do not expire.
+
+With an origin, the command opens a draft PR. Wait for CI to add the label
+claim:proof:<id> or claim:scope:<id> before starting. If another draft wins,
+close yours and pick another milestone. Drafts expire after 48 hours without
+a commit or a comment from their author.
+
+4. DO THE WORK
+A proof needs a .wat module and a .v proof under targets/<target>/. Do not edit
+the contract, registry or fixtures, and do not add axioms or admitted proofs.
+  ./ltp test <id>         compare the module with the upstream Rust
+  ./ltp check <target>    replay the proof on your working tree
+  ./ltp accept <id>       check the claim against main
+A scope follows "Scope an implementation" in CONTRIBUTING.md.
+
+5. FINISH AND SUBMIT
+Commit your work on the claim branch. Without an origin, leave a local handoff
+with your results and any remaining work, then stop here.
+
+With an origin, ./ltp submit refuses uncommitted changes.
+Fill in the Scope and Replay sections of the draft pull request with commands,
+results and assumptions. Be honest about what failed or was not run.
+Show the person the result and ask again. After a clear yes:
+  ./ltp submit --dry-run  run the checks without pushing
+  ./ltp submit            push the branch and mark the draft ready for review
+For a proof, submit first reruns ./ltp check. It stops if the check fails or you
+no longer hold the claim.
+If you stop early, commit what you have and leave a handoff in the pull request
+with the first failing goal. A merged pull request is not a proof until the
+replay on main accepts it.
+
+More: https://pqai-ethereum.org/llms.txt
