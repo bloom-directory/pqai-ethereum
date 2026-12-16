@@ -176,6 +176,31 @@ if __name__ == "__main__":
             self.call("./ltp", "submit")
             self.assertTrue((remote / "ready").exists())
 
+    def test_submit_checks_against_current_main(self):
+        checker = self.repo / ".github/scripts/accept.py"
+        checker.rename(checker.with_name("real_accept.py"))
+        stub = """from real_accept import load_config, MILESTONE_ID
+if __name__ == "__main__":
+    print("Checked against {}")
+"""
+        checker.write_text(stub.format("main at claim time"))
+        self.call("git", "add", ".github/scripts")
+        self.call("git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                  "commit", "--no-gpg-sign", "-am", "Stub proof replay")
+        remote = self.hosted_setup("alice")
+        docker = remote.parent / "docker"
+        docker.write_text("#!/bin/sh\nexit 1\n")
+        docker.chmod(0o755)
+        self.call("./ltp", "claim", "sample.size")
+        # Main moves on after the claim.
+        self.call("git", "switch", "main")
+        checker.write_text(stub.format("current main"))
+        self.call("git", "commit", "-am", "Main moves on")
+        self.call(os.environ["REAL_GIT"], "push", "--quiet", str(remote), "main")
+        self.call("git", "switch", "-")
+        with patch.dict(os.environ, LTP_IMAGE="test"):
+            self.assertIn("Checked against current main", self.call("./ltp", "submit", "--dry-run"))
+
     def test_personal_fork_and_lost_claim(self):
         remote = self.hosted_setup("alice")
         self.call("./ltp", "claim", "sample.size")

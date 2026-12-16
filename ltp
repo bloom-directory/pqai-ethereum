@@ -315,6 +315,8 @@ cmd_accept() (
     fi
     [ "$#" = 1 ] && [ "${1%%.*}" != "$1" ] || die "usage: ./ltp accept <target.milestone>"
     if local_only; then ref=main; else ref="$(upstream_remote)/main"; fi
+    # Check against main as CI will see it, not as it was when the branch was claimed.
+    local_only || git -C "$root" fetch --quiet "${ref%/main}" main
     base=$(mktemp -d)
     trap 'rm -rf "$base"' EXIT
     git archive "$ref" > "$base/base.tar"
