@@ -56,7 +56,7 @@ Run `python3 .github/scripts/catalogue.py --refresh` and include catalogue.json 
 
 ### Reference testing
 
-The scope contributor supplies the reference binding and coverage plan under the target. Follow the [adapter interface and test budgets](tests/README.md#registering-a-scope). Provide positive, negative and boundary inputs for every registered milestone. Prefer upstream known answers and run `./ltp test <target>` before submission. A proof contributor supplies WAT and Rocq proof sources and keeps the scope files fixed. Run `./ltp test <milestone>` on the implementation and include the result alongside proof replay.
+The scope contributor supplies the reference binding and coverage plan under the target. Follow the [adapter interface and test budgets](tests/README.md#registering-a-scope). Provide positive, negative and boundary inputs for every registered milestone. For buffer calls that preserve memory on error, include [expected ABI errors](tests/README.md#expected-abi-errors) for the failure modes in the contract. Prefer upstream known answers and run `./ltp test <target>` before submission. A proof contributor supplies WAT and Rocq proof sources and keeps the scope files fixed. Run `./ltp test <milestone>` on the implementation and include the result alongside proof replay.
 
 ### Shared proof steps
 
