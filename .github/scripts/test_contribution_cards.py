@@ -10,6 +10,17 @@ PR = dict(merged_at="2026-12-10", base={"ref": "main"}, user={"login": "ada"})
 
 
 class CardTests(unittest.TestCase):
+    @patch.object(cards.urllib.request, "urlopen")
+    def test_ledger_request_identifies_the_client(self, urlopen):
+        revision = "a" * 40
+        urlopen.return_value.__enter__.return_value.read.return_value = b'{"ingested":true,"cards":[]}'
+        self.assertTrue(cards.ledger(revision)["ingested"])
+        request, = urlopen.call_args.args
+        self.assertEqual(request.full_url, f"{cards.SITE}/cards.json?revision={revision}")
+        self.assertIn(f"https://github.com/{cards.REPO}", request.get_header("User-agent"))
+        self.assertEqual(request.get_header("Accept"), "application/json")
+
+
     @patch.object(cards.time, "sleep")
     @patch.object(cards, "ledger")
     def test_ledger_lag_and_same_revision_rerun(self, ledger, sleep):
