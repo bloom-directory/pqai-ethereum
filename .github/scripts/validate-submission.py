@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tomllib
 
 UNPROVEN = {
     "Admitted", "admit", "give_up", "Axiom", "Axioms",
@@ -39,6 +40,44 @@ def validate_scope(folder, changes):
     for path in changes:
         if path not in allowed:
             sys.exit(f"A scope submission may only change {', '.join(scope_files)} in {folder}: {path}")
+
+
+def preserve_scope(before, after):
+    """A sibling may add providers, but must keep the existing proof and ABI bindings."""
+    from accept import bound_artifacts
+
+    def reject(item):
+        sys.exit(f"Existing {item} changed. Use a maintenance PR to revise a registered scope.")
+
+    for field in ("proof", "statement"):
+        if before[field] != after[field]:
+            reject(field)
+    for contract in before["contracts"]:
+        if contract not in after["contracts"]:
+            reject(f"contract {contract['module']}")
+    current = {entry["id"]: entry for entry in after["milestones"]}
+    for entry in before["milestones"]:
+        key = entry["id"]
+        if key not in current:
+            reject(key)
+        for field in ("statement", "theorem", "requires", "export"):
+            if entry.get(field, []) != current[key].get(field, []):
+                reject(f"{key} {field}")
+        if bound_artifacts(before, entry) != bound_artifacts(after, current[key]):
+            reject(f"{key} ordered artifact bindings")
+
+
+def check_existing_scope(folder, milestones):
+    from accept import parse_target, read_target
+
+    def base(filename):
+        return subprocess.check_output(["git", "show", f"HEAD^1:{folder}/{filename}"], text=True)
+
+    before = parse_target(base("verify.conf"), folder / "verify.conf")
+    before["milestones"] = tomllib.loads(base("target.toml"))["milestones"]
+    after = read_target(folder / "verify.conf")
+    after["milestones"] = milestones
+    preserve_scope(before, after)
 
 
 def validate_proof_changes(folder, changes):
@@ -133,9 +172,12 @@ def main():
     if kind == "scope":
         validate_scope(folder, changes)
         from accept import load_milestones
-        registered = {m["id"] for m in load_milestones(Path.cwd(), target)}
+        milestones = load_milestones(Path.cwd(), target)
+        registered = {m["id"] for m in milestones}
         if registered != previous | {obligation}:
             sys.exit(f"Register only the claimed scope {obligation} and keep existing milestones.")
+        if previous:
+            check_existing_scope(folder, milestones)
     else:
         if not any(folder.rglob("*.v")) or not any(
             path.suffix in {".wat", ".wasm"} for path in folder.rglob("*") if path.is_file()
