@@ -1,0 +1,36 @@
+name: Contribution cards
+
+on:
+  workflow_run:
+    workflows: ["Recheck proofs"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: contribution-cards
+  cancel-in-progress: false
+
+jobs:
+  comment:
+    if: >-
+      github.repository == 'bloom-directory/pqai-ethereum' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Wait for ledger credit and thank proof authors
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPLAYED_AT: ${{ github.event.workflow_run.updated_at }}
+          REVISION: ${{ github.event.workflow_run.head_sha }}
+        run: python3 .github/scripts/contribution_cards.py

@@ -36,3 +36,9 @@ Run `./ltp next --scope` for milestones ready for a contract proposal. Run `./lt
 ## Provenance
 
 The CLI, replay scripts, toolchain, workflows and tests are adapted from [Left to Prove at 38c5fe3](https://github.com/bloom-directory/lefttoprove/tree/38c5fe3f7d37f35031d5062210127d7d70143960) under [Apache-2.0](LICENSE). Stream A uses library exports and its own milestone registry. See [contributing](CONTRIBUTING.md) and [reviewing](REVIEWING.md).
+
+## Contribution cards
+
+After a successful Recheck proofs run on main, the Contribution cards workflow waits up to 15 minutes for the site's ten-minute ledger refresh. It checks the merged PR and author before posting a shareable card. Only credited proof milestones count. The next successful run also checks the previous three days of ledger entries for missed comments. A marker on the GitHub Actions bot's comment prevents duplicates.
+
+Deploy the platform's `/cards.json` and `/cards/<pr>` routes first. The workflow uses the built-in GitHub token. To retry after a site outage, rerun the card job within the three-day window. Card delivery is independent of proof verification.
