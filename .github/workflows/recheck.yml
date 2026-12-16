@@ -60,8 +60,17 @@ jobs:
           git archive HEAD proof | docker run --rm -i --network none --cap-drop ALL pqai-verifier \
             sh -ec 'cd "$(mktemp -d)"; tar -xf -
               set -- -R "$WASMCERT/_build/default/theories" Wasm -Q proof PQAI
-              opam exec -- rocq compile -q "$@" proof/Steps.v
-              opam exec -- rocqchk -silent "$@" PQAI.Steps'
+              files=$(opam exec -- rocq dep -sort "$@" proof/*.v)
+              for file in $files; do
+                case "$file" in
+                  proof/*.v) opam exec -- rocq compile -q "$@" "$file" ;;
+                esac
+              done
+              for file in proof/*.v; do
+                name=${file#proof/}
+                set -- "$@" "PQAI.${name%.v}"
+              done
+              opam exec -- rocqchk -silent "$@"'
       - name: Exercise acceptance and rejection on synthetic proofs
         run: |
           git archive HEAD .github | docker run --rm -i --network none --cap-drop ALL pqai-verifier \

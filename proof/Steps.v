@@ -65,6 +65,19 @@ Definition within_wrapper (m : nat) (caller : frame)
   let '(hs, s, f, instructions) := cfg in
   (hs, s, caller, [AI_frame m f [AI_label m [] instructions]]).
 
+Lemma wrapper_step m caller hs s f es hs' s' f' es' :
+  reduce hs s f es hs' s' f' es' ->
+  reduce hs s caller [AI_frame m f [AI_label m [] es]]
+         hs' s' caller [AI_frame m f' [AI_label m [] es']].
+Proof.
+  intro H.
+  apply r_frame.
+  eapply r_label with (lh := LH_rec [] m [] (LH_base [] []) []).
+  + exact H.
+  + simpl; now rewrite List.app_nil_r.
+  + simpl; now rewrite List.app_nil_r.
+Qed.
+
 Lemma lift_into_wrapper m caller start finish :
   reduce_trans start finish ->
   reduce_trans (within_wrapper m caller start) (within_wrapper m caller finish).
@@ -72,13 +85,26 @@ Proof.
   intro Hrun; induction Hrun.
   - apply rt_step.
     destruct x as [[[hs s] f] es], y as [[[hs' s'] f'] es']; simpl in *.
-    apply r_frame.
-    eapply r_label with (lh := LH_rec [] m [] (LH_base [] []) []).
-    + exact H.
-    + simpl; now rewrite List.app_nil_r.
-    + simpl; now rewrite List.app_nil_r.
+    now apply wrapper_step.
   - apply rt_refl.
   - eapply rt_trans; eauto.
+Qed.
+
+(* Opening a call is useful both for traces and for all-successor proofs. *)
+Lemma invoke_native_step hs s caller inst entry index params result_types
+    locals defaults code args :
+  lookup_N (s_funcs s) entry =
+    Some (FC_func_native (Tf params result_types) inst (Build_module_func index locals code)) ->
+  List.length args = List.length params ->
+  default_vals locals = Some defaults ->
+  reduce hs s caller (v_to_e_list args ++ [AI_invoke entry]) hs s caller
+    [AI_frame (List.length result_types) (Build_frame (args ++ defaults) inst)
+      [AI_label (List.length result_types) [] (to_e_list code)]].
+Proof.
+  intros Hentry Hargs Hdefaults.
+  eapply r_invoke_native with (x := index) (ts := locals) (es := code)
+    (ts1 := params) (ts2 := result_types) (vs := args)
+    (n := List.length params) (k := List.length locals); try reflexivity; assumption.
 Qed.
 
 (* Invoking a native function whose body, run in its fresh frame, returns
@@ -100,9 +126,7 @@ Proof.
   eapply rt_trans with
     (y := within_wrapper m caller (hs, s, Build_frame (args ++ defaults) inst, to_e_list code)).
   - apply rt_step. cbn [within_wrapper].
-    eapply r_invoke_native with (x := index) (ts := locals) (es := code)
-      (ts1 := params) (ts2 := result_types) (vs := args)
-      (n := List.length params) (k := List.length locals); try reflexivity; assumption.
+    eapply invoke_native_step with (result_types := result_types); eassumption.
   - eapply rt_trans; [exact (lift_into_wrapper m caller _ _ Hbody) |].
     cbn [within_wrapper].
     eapply rt_trans with (y := (hs', s', caller, [AI_frame m final (v_to_e_list results)])).
