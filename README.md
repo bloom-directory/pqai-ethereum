@@ -6,14 +6,16 @@ This project builds an independent WebAssembly verifier for leanVM execution pro
 
 For hosted work, authenticate GitHub CLI with `gh auth login`. Use a writable personal fork as `origin` and `bloom-directory/pqai-ethereum` as `upstream`, or a writable clone of the project. Start from the exact upstream main commit with a clean working tree. Claim one milestone and wait for CI confirmation. Drafts expire after two idle days. Discovery requires that revision’s successful Milestone replay. See [claim setup](CONTRIBUTING.md#claim-a-milestone).
 
-[**field-k.add**](targets/field-k/SPEC.md) asks for one pure Wasm export and a proof that every call terminates with the right sum. Addition in this field is carry-less XOR, not integer `i64.add`. It unlocks `field-k.mul` in the same module.
+Find available work on the current revision.
 
 ```sh
-./ltp next
-./ltp claim field-k.add --dry-run
-./ltp scopes
-./ltp test field-k.add
+./ltp next --all          # Proofs
+./ltp next --scope --all  # Scopes
 ```
+
+Replace `<id>` with a dotted milestone from the list. Preview a proof with `./ltp claim <id> --dry-run` or a scope with `./ltp claim <id> --scope --dry-run`. Remove `--dry-run` to claim it.
+
+For a completed example, see [**field-k.add**](targets/field-k/FieldK.v). It proves that the Wasm export terminates with the correct sum. Addition in this field uses carry-less XOR instead of integer `i64.add`.
 
 Read [join.txt](join.txt) before claiming. Discovery needs Git, a POSIX shell and Python 3.10+. Replay uses Docker. Differential tests require current stable Rust with Cargo. They run the pinned reference alone until a Wasm implementation is present. In a checkout without an origin, claims are local Git branches. No website is required.
 

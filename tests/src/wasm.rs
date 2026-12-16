@@ -12,6 +12,8 @@ pub fn digest(data: &[u8]) -> String {
         .collect()
 }
 
+const BUFFER_FUEL: u64 = 1_000_000_000_000;
+
 pub struct Candidate {
     engine: Engine,
     modules: Vec<(String, Module)>,
@@ -116,14 +118,87 @@ impl Candidate {
         Ok(())
     }
 
+    fn resolve(
+        &self,
+        store: &mut Store<()>,
+        mut linker: Linker<()>,
+        export: &str,
+    ) -> Result<wasmtime::Func> {
+        for (name, module) in &self.modules {
+            let instance = linker.instantiate(&mut *store, module)?;
+            linker.instance(&mut *store, name, instance)?;
+        }
+        let name = &self.modules.last().unwrap().0;
+        linker
+            .get(&mut *store, name, export)?
+            .into_func()
+            .context("missing export")
+    }
+
+    // Invoke the raw ABI without dereferencing a possibly invalid guest region.
+    pub fn check_error(&self, export: &str, regions: &[[u32; 2]], expected: i32) -> Result<()> {
+        ensure!(
+            self.root()
+                .imports()
+                .any(|i| matches!(i.ty(), ExternType::Memory(_))),
+            "buffer export requires env.memory"
+        );
+        let mut store = Store::new(&self.engine, ());
+        store.set_fuel(BUFFER_FUEL)?;
+        let mut linker = Linker::new(&self.engine);
+        let memory = Memory::new(&mut store, MemoryType::new(65536, Some(65536)))?;
+        linker.define(&store, "env", "memory", memory)?;
+        let function = self.resolve(&mut store, linker, export)?;
+        let mut args = Vec::new();
+        for &[start, len] in regions {
+            args.extend([start, len].map(|n| Val::I32(n as i32)));
+            // Seed both ends so even a store of zero can be observed. Clip
+            // host writes to memory, keeping the original Wasm arguments.
+            let start = start as usize;
+            let end = (start + len as usize).min(memory.data_size(&store));
+            let bytes = &mut memory.data_mut(&mut store)[start..end];
+            let n = bytes.len().min(64);
+            bytes[..n].fill(0xa5);
+            let tail = bytes.len() - n;
+            bytes[tail..].fill(0x5a);
+        }
+        // Snapshot only populated pages, but compare every page, including
+        // memory outside all declared regions. No second 4 GiB allocation.
+        const ZERO: &[u8] = &[0; 65536];
+        let before: Vec<_> = memory
+            .data(&store)
+            .chunks_exact(ZERO.len())
+            .map(|page| (page != ZERO).then(|| page.to_vec()))
+            .collect();
+        let mut result = [Val::I32(0)];
+        function.call(&mut store, &args, &mut result)?;
+        let actual = result[0].i32().context("expected i32")?;
+        ensure!(
+            actual == expected,
+            "expected ABI status {expected}, got {actual}"
+        );
+        for (i, (page, old)) in memory
+            .data(&store)
+            .chunks_exact(ZERO.len())
+            .zip(before)
+            .enumerate()
+        {
+            let old = old.as_deref().unwrap_or(ZERO);
+            if page != old {
+                let offset = page.iter().zip(old).position(|(a, b)| a != b).unwrap();
+                bail!(
+                    "memory changed at byte {} on ABI error",
+                    i * ZERO.len() + offset
+                );
+            }
+        }
+        Ok(())
+    }
+
     // Each input gets fresh instances. Providers are instantiated once, in dependency order.
     pub fn call(&self, export: &str, inputs: &[Vec<u8>], scalar: bool) -> Result<Vec<u8>> {
         let mut store = Store::new(&self.engine, ());
-        store.set_fuel(if scalar {
-            10_000_000
-        } else {
-            1_000_000_000_000
-        })?;
+        store.set_fuel(if scalar { 10_000_000 } else { BUFFER_FUEL })?;
         let mut linker = Linker::new(&self.engine);
         let mut args = vec![];
         let mut output = 0usize;
@@ -153,15 +228,7 @@ impl Candidate {
             args.extend([output, LIMIT, scratch, SIZE - scratch].map(|x| Val::I32(x as i32)));
             memory = Some(mem);
         }
-        for (name, module) in &self.modules {
-            let instance = linker.instantiate(&mut store, module)?;
-            linker.instance(&mut store, name, instance)?;
-        }
-        let name = &self.modules.last().unwrap().0;
-        let function = linker
-            .get(&mut store, name, export)?
-            .into_func()
-            .context("missing export")?;
+        let function = self.resolve(&mut store, linker, export)?;
         let mut result = [Val::I32(0)];
         function.call(&mut store, &args, &mut result)?;
         if scalar {

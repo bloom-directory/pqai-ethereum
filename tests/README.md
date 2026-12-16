@@ -38,12 +38,27 @@ The coverage plan has one entry per milestone. Give its upstream binding, export
 
 Generator names belong to this harness. `upstream` requests vectors from the adapter, `basis-pairs` covers all 4,096 ordered pairs of single-bit words, `corners` combines extreme scalar operands and `seeded` derives reproducible bytes of the first example's shape from SHA-256 of the seed and indices. Set samples to zero when omitting `seeded`. Choose generators that fit the operation. No workflow changes or shell commands in fixture files are needed.
 
+### Expected ABI errors
+
+For a `buffers` export whose contract preserves memory on error, add an optional `abi_errors` array alongside `examples`. Use a unique case name, one unsigned wasm32 `[offset, length]` pair per input in call order, then output and scratch. Set `expected` to the precise status required by the contract. For example, these cases exercise a 24-byte codec.
+
+```json
+"abi_errors": [
+  {"name":"short-output", "regions":[[0,24],[24,23],[48,0]], "expected":-1},
+  {"name":"overlap", "regions":[[0,24],[16,24],[40,0]], "expected":-2}
+]
+```
+
+The harness passes these raw arguments directly to Wasm. It seeds up to 64 bytes at each in-bounds end of each region and compares every memory page before and after the call. A trap, a different status or any changed byte fails the case. The counterexample records the case, regions, expected status and diagnostic. This checks final memory contents only. A proof must still cover arbitrary initial states and every execution.
+
+The scope contract supplies these expectations because the upstream Rust API does not take Wasm offsets. The runner reports these cases separately as pending until the export exists. Only ordinary examples and generated cases count toward the Rust comparison total.
+
 ## Wasm ABI v1
 
 - **Linking.** One module per target. Import functions under the provider's exact catalogue ID and exported function name. Only direct `requires` edges are allowed. Instantiate each provider once per invocation in dependency order. No host calls, imported globals, tables or start functions. Component scopes define the exact export names, parameter types and results. Keep published signatures stable.
 - **Memory.** Every memory-using module imports the same non-threaded wasm32 `(import "env" "memory" (memory 65536 65536))`. The caller supplies one fixed 4 GiB memory. No private memory, growth or implicit allocator. Pure scalar functions such as `field-k.k_add` and `field-k.k_mul` use `(i64, i64) -> i64` without memory.
 - **Buffers.** Pass read-only inputs first, then output and scratch. Each region is a pair of unsigned i32 byte offset and byte length. Require eight-byte aligned starts, disjoint regions and widened bounds checks before access. The exclusive end may equal 2^32. Offset zero is valid. A single length is at most 2^32 − 1. The caller owns all storage. Write only inside output and scratch, pass bounded subregions to callees and retain no pointers. Encode words little-endian and field limbs in ascending coefficient order.
-- **Returns.** Buffer functions return a nonnegative i32 count of output bytes, -1 for insufficient resources or -2 for invalid regions. Protocol rejection is encoded in output. Both negative results and traps fail a conformance case.
+- **Returns.** Buffer functions return a nonnegative i32 count of output bytes, -1 for insufficient resources or -2 for invalid regions. Protocol rejection is encoded in output. Traps always fail. Negative results fail ordinary conformance cases and must match exactly in [expected ABI errors](#expected-abi-errors).
 
 The entry point `verify_execution` takes five pairs in order for program, public input, proof, output and scratch. The runner reserves 8 MiB for output and gives the remaining space after output to scratch. Inputs, output and workspace must fit together. Run `./ltp test --all --ci` to check linking and access at address 0xffffffff. Runtime checks complement each component’s formal memory and import obligations.
 

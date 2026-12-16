@@ -8,7 +8,7 @@
 <text x="1120" y="52" font-size="17" fill="#354D67" font-weight="700" text-anchor="end">STREAM A  /  HOSTED WORKFLOW</text>
 <text x="78" y="110" font-size="50" fill="#142840" font-weight="700" text-anchor="start">From a claim to verifier.wasm</text>
 <text x="80" y="150" font-size="22" fill="#354D67" font-weight="400" text-anchor="start">Draft claims expire after two days without a commit or a comment from their author. CI checks hourly.</text>
-<text x="80" y="182" font-size="22" fill="#354D67" font-weight="400" text-anchor="start">Use a dotted milestone for &lt;id&gt; (field-k.add) and its directory name for &lt;target&gt; (field-k).</text>
+<text x="80" y="182" font-size="22" fill="#354D67" font-weight="400" text-anchor="start">Use a listed milestone for &lt;id&gt; and the part before the dot for &lt;target&gt;.</text>
 <text x="80" y="241" font-size="17" fill="#354D67" font-weight="700" text-anchor="start">ACTORS</text>
 <rect x="207" y="222" width="21" height="21" rx="5" fill="#164FC1" stroke="none" stroke-width="1.6"/>
 <text x="239" y="241" font-size="22" fill="#142840" font-weight="700" text-anchor="start">Contributor</text>
@@ -77,9 +77,9 @@
 <rect x="212" y="906" width="776" height="202" rx="17" fill="#E1F6F0" stroke="#95D6C6" stroke-width="1.6"/>
 <text x="237" y="936" font-size="16" fill="#006856" font-weight="700" text-anchor="start">CI</text>
 <text x="237" y="969" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Check the PR and replay proofs against exact bytes</text>
-<text x="237" y="1002" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Verify ownership, scopes, prerequisites, theorem types and assumptions.</text>
-<text x="237" y="1030" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Compare replayed Wasm with pinned leanVM Rust. For scopes</text>
-<text x="237" y="1058" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">without an implementation, run only the reference tests.</text>
+<text x="237" y="1002" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Check claims, scopes, names, prerequisites, types and assumptions.</text>
+<text x="237" y="1030" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Compare Wasm with pinned leanVM Rust and check ABI errors.</text>
+<text x="237" y="1058" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Until an export exists, run only its Rust reference cases.</text>
 <text x="237" y="1086" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#006856" font-weight="700">./ltp</tspan> <tspan fill="#006856" font-weight="700">test</tspan> <tspan fill="#6B3497" font-weight="400">--all</tspan> <tspan fill="#6B3497" font-weight="400">--ci</tspan> <tspan fill="#6B3497" font-weight="400">--replay</tspan> <tspan fill="#344B65" font-weight="400">&lt;bundle&gt;</tspan></text>
 <path d="M600 1108 V1139" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>
 <rect x="212" y="1143" width="776" height="146" rx="17" fill="#F1ECFF" stroke="#CEBCF0" stroke-width="1.6"/>
