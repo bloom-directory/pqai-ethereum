@@ -5,8 +5,9 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, fs};
 
 pub type Inputs = Vec<Vec<u8>>;
+type Reference = fn(&str, &[Vec<u8>]) -> Result<Vec<u8>>;
 pub struct Adapter {
-    pub reference: fn(&str, &[Vec<u8>]) -> Result<Vec<u8>>,
+    pub reference: Reference,
     pub cases: fn(&str, &mut Cases) -> Result<()>,
 }
 
