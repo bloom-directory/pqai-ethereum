@@ -2,9 +2,9 @@
 
 ## Claim a milestone
 
-Run `./ltp next --all` and read the target files. The registry uses hyphenated target IDs and dotted milestone IDs. Reserve exactly one dotted milestone per PR. Other milestones in the same directory stay available. Coordinate changes to shared files with their authors.
+Run `./ltp next --all` for proofs or `./ltp next --scope --all` for scopes and read the target files. Use the selected milestone as `<id>` and the part before the dot as `<target>`. The registry uses hyphenated target IDs and dotted milestone IDs. Reserve exactly one dotted milestone per PR. Other milestones in the same directory stay available. Coordinate changes to shared files with their authors.
 
-With no origin, `./ltp claim field-k.add` creates a branch from local main. Branches under `claim/` reserve work across this repository’s worktrees. Keep the branch until review or handoff. Removing or renaming it releases the reservation. Local mode has no timed expiry or cross-clone synchronization and reads registered scopes without hosted proof credit. Check the replay before starting work on a previously implemented target.
+With no origin, `./ltp claim <id>` creates a branch from local main. Branches under `claim/` reserve work across this repository’s worktrees. Keep the branch until review or handoff. Removing or renaming it releases the reservation. Local mode has no timed expiry or cross-clone synchronization and reads registered scopes without hosted proof credit. Check the replay before starting work on a previously implemented target.
 
 With an origin, the CLI uses authenticated GitHub CLI and defaults to `bloom-directory/pqai-ethereum`. Set `PQAI_REPO=owner/repo` for another upstream. Configure origin as your writable personal fork or the project itself and add an upstream remote for a fork. For a fork, run `git fetch upstream main` then `git switch main` and `git merge --ff-only upstream/main`. Use `origin` instead for a direct clone. Hosted discovery and claims require HEAD at the checked revision with a clean registry. Claiming also requires a fully clean working tree. Organisation-owned forks are rejected before a push. If the report is pending or failed, inspect Recheck proofs before retrying. A scope claim is available only before registration. The CLI reads open PRs and the main revision’s Milestone replay check. Run `./ltp claim <id>` for a proof or add `--scope` for a scope. Wait for CI to confirm the draft with `claim:<kind>:<id>` before starting. Among simultaneous eligible claims, the lowest PR number wins. A confirmed owner keeps priority. Close a losing `claim-conflict` PR and choose another milestone. If the CLI times out, check the draft and Claim leases workflow before retrying. Keep the claim fields fixed. Both `./ltp submit` and CI recheck ownership.
 
@@ -13,9 +13,9 @@ Drafts expire after **48 hours** without a commit or human comment. CI checks ho
 A proof PR has these lines once each, with accurate attribution. Set LTP_AGENT and LTP_MODEL before claiming or edit the draft. Use none for unaided work and unknown for an unknown model.
 
 ```text
-Target: field-k
+Target: <target>
 Contribution: proof
-Obligation: field-k.add
+Obligation: <id>
 Agent: <agent>
 Model: <model>
 ```
@@ -25,14 +25,16 @@ Model: <model>
 Use Docker with linux/amd64 support, current stable Rust and Cargo for tests, and wasm-tools 1.252.0 for native replay. The checker image tag hashes [.github/proof-toolchain](.github/proof-toolchain/Dockerfile). The CLI can reuse a cached Left to Prove image with that tag, pull the project image or build locally. LTP_IMAGE selects an explicit local image.
 
 ```sh
+printf 'Proof milestone ID: '
+read -r id
 ./ltp scopes                       # Before implementation, compile registered statements
-./ltp test field-k.add             # Compare k.wat with upstream Rust
-./ltp check field-k                # Replay the working tree with the proof
-./ltp accept field-k.add           # Check the claim against main
+./ltp test "$id"                   # Compare the milestone with upstream Rust
+./ltp check "${id%%.*}"             # Replay the working tree with the proof
+./ltp accept "$id"                 # Check the claim against main
 python3 -B -m unittest discover -s .github/scripts
 ```
 
-For native replay, install the Dockerfile versions, build the listed WasmCert targets at the revision in [.github/verify.conf](.github/verify.conf), set WASMCERT to that checkout and run `./ltp check field-k --native`. Use `./verify --list` for registered target names. Scope-only entries need an implementation before `./verify` can replay them.
+For native replay, install the Dockerfile versions, build the listed WasmCert targets at the revision in [.github/verify.conf](.github/verify.conf), set WASMCERT to that checkout and run `./ltp check <target> --native`. Use `./verify --list` for registered target names. Scope-only entries need an implementation before `./verify` can replay them.
 
 ## Submit or hand off
 
@@ -44,9 +46,9 @@ To take over, check `./ltp next --all` and the previous draft. Wait for closure 
 
 ## Scope an implementation
 
-Run `./ltp next --scope` and read the milestone in [catalogue.json](catalogue.json). Use `./ltp claim <milestone-id> --scope` for an available scope. A scope claim reserves the proposal. It does not certify the interface or authorize proof credit.
+Run `./ltp next --scope --all` and read the milestone in [catalogue.json](catalogue.json). Use `./ltp claim <milestone-id> --scope` for an available scope. A scope claim reserves the proposal. It does not certify the interface or authorize proof credit.
 
-Propose SPEC.md, Contract.v, adapter.rs, fixtures.json, milestones.json and verify.conf under the target. Use the exact catalogue ID and ordered requires list. Give every statement its own theorem and define accepted as the ordered conjunction. Preserve previous theorem types and byte bindings. Keep a stable module for operations that share an ABI. State each obligation over its required export so additional exports do not invalidate it.
+Propose SPEC.md, Contract.v, adapter.rs, fixtures.json, milestones.json and verify.conf under the target. Use the exact catalogue ID and ordered requires list. Give every statement its own theorem and define accepted as the ordered conjunction. Preserve previous theorem types and byte bindings. Declare exactly one owned artifact under `targets/<target>/`. Keep its module stable across milestones. The published workspace shares contract modules, proof filenames and artifact names across targets. Choose unique names within each group. Reuse the same names and paths when sharing provider files. State each obligation over its required export so additional exports do not invalidate it.
 
 Follow [Wasm ABI v1](tests/README.md#wasm-abi-v1) for imports, memory and buffer ownership. For cross-target calls, declare the provider milestone in `requires` and include its artifact records in the consumer’s verify.conf with identical names and paths. Declare imported contracts and proof sources in dependency order. Every milestone defaults to all artifacts in registry order. If a later scope adds an artifact, pin earlier milestones to their original ordered names with `artifacts` in milestones.json. The headline takes all bytes. Each milestone must bind its own module and the bytes required by its prerequisites.
 

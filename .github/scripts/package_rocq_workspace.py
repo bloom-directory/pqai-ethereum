@@ -113,8 +113,13 @@ def main():
             path = f"targets/{target}/verify.conf"
             spec = parse_target(source(path).decode(), path)
         for contract in spec["contracts"]:
-            contracts[contract["module"] + ".v"] = source(contract["path"])
+            name = contract["module"] + ".v"
+            data = source(contract["path"])
+            if contracts.setdefault(name, data) != data:
+                raise ValueError(f"Conflicting contract sources for {name}")
         for path in git("ls-tree", "-r", "--name-only", revision, "--", *spec["sources"]).decode().splitlines():
+            if not legacy and str(Path(path).parent) not in spec["sources"]:
+                continue
             name = Path(path).name
             if not name.endswith(".v") or name in {"Contract.v", "ArtifactBytes.v"}:
                 continue

@@ -24,8 +24,8 @@ skip hosted CI and submission, and leave a handoff for review.
 Read README.md, CONTRIBUTING.md and REVIEWING.md.
 
 2. CHOOSE ONE MILESTONE
-  ./ltp next --all        registered milestones, to prove
-  ./ltp next --scope      milestones that need a statement first
+  ./ltp next --all          registered milestones, to prove
+  ./ltp next --scope --all  milestones that need a statement first
 
 Read catalogue.json and the target’s SPEC.md, Contract.v, milestones.json
 and verify.conf where present. Check the current claims before choosing.

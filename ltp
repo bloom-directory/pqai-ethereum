@@ -20,8 +20,8 @@ Usage: ./ltp <command> [options]
   next [--all] [--scope]       List available proof or scope milestones nobody has
                                claimed and print the best next one.
   claim <milestone> [--scope] [--dry-run]
-                               Reserve one milestone such as field-k.add on a
-                               local branch or a confirmed GitHub draft PR.
+                               Reserve one listed milestone on a local branch
+                               or a confirmed GitHub draft PR.
   check [target] [--native]    Replay ./verify <target> exactly as
                                CI does, from the working tree. --native uses
                                $WASMCERT and the local opam switch instead
@@ -134,7 +134,7 @@ cmd_claim() {
     obligation=$target
     target=${obligation%%.*}
     printf '%s' "$obligation" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+$' ||
-        die "claim one milestone, e.g. ./ltp claim field-k.add [--scope] [--dry-run]"
+        die "choose a milestone with ./ltp next [--scope] --all, then ./ltp claim <id> [--scope] [--dry-run]"
     need git
     changes=$(git -C "$root" status --porcelain)
     [ -z "$changes" ] || die "commit or stash changes first"

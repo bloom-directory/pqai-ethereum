@@ -134,6 +134,34 @@ def bound_artifacts(target, entry):
     return [available[n] for n in names]
 
 
+def validate_workspace(root, targets):
+    """Replay isolates targets, but rocq-web publishes them in one workspace."""
+    bindings = {}
+
+    def bind(kind, key, source):
+        previous = bindings.setdefault((kind, key), source)
+        if previous != source:
+            raise Rejected(f"Conflicting {kind} {key}: {previous} and {source}")
+
+    for name, target in targets.items():
+        folder = Path("targets") / name
+        owned = [a for a in target["artifacts"] if Path(a["wat"]).is_relative_to(folder)]
+        if len(owned) != 1:
+            raise Rejected(f"{name}: ABI v1 requires exactly one owned artifact under {folder}/")
+        for artifact in target["artifacts"]:
+            bind("artifact", artifact["name"], artifact["wat"])
+            bind("artifact path", artifact["wat"], artifact["name"])
+        for contract in target["contracts"]:
+            bind("contract", contract["module"], contract["path"])
+        # Reserve the entry module even before the first proof is submitted.
+        entry = target["proof"] + ".v"
+        paths = list(proof_paths(root, target))
+        if not any(path.name == entry for path in paths):
+            bind("proof", entry, folder / entry)
+        for path in paths:
+            bind("proof", path.name, path.relative_to(root))
+
+
 def load_config(trusted):
     path = trusted / ".github" / "verify.conf"
     config = parse_toolchain(regular_file(path).read_text(), path)
@@ -145,6 +173,7 @@ def load_config(trusted):
         target = read_target(path)
         target["milestones"] = load_milestones(trusted, name)
         config["targets"][name] = target
+    validate_workspace(trusted, config["targets"])
     known = {entry["id"]: bound_artifacts(target, entry)
              for target in config["targets"].values() for entry in target["milestones"]}
     for name, target in config["targets"].items():
@@ -252,24 +281,29 @@ def rocq_code(text):
 HEADLINE = re.compile(r"(?<![\w'.])(?:[A-Za-z_][\w']*\.)*accepted(?![\w'])")
 
 
-def proof_sources(submission, target):
-    """The submission's .v files, by file name. Contract.v comes from the
-    base branch and ArtifactBytes.v is written by this script."""
-    sources = {}
+def proof_paths(submission, target):
     for folder in target["sources"]:
         directory = submission / folder
         for path in sorted(directory.iterdir()):
             if path.suffix != ".v" or path.name in {"Contract.v", "ArtifactBytes.v"}:
                 continue
-            if not IDENT.fullmatch(path.stem):
-                raise Rejected(f"{path}: Rocq file names must be identifiers")
-            if path.name in sources:
-                raise Rejected(f"{path}: another source folder has a file with this name")
-            sources[path.name] = regular_file(path)
-            found = HEADLINE.search(rocq_code(path.read_text()))
-            if found:
-                raise Rejected(f"{path}: mentions the headline {found.group(0)}; "
-                               "prove each milestone's statement instead")
+            yield path
+
+
+def proof_sources(submission, target):
+    """The submission's .v files, by file name. Contract.v comes from the
+    base branch and ArtifactBytes.v is written by this script."""
+    sources = {}
+    for path in proof_paths(submission, target):
+        if not IDENT.fullmatch(path.stem):
+            raise Rejected(f"{path}: Rocq file names must be identifiers")
+        if path.name in sources:
+            raise Rejected(f"{path}: another source folder has a file with this name")
+        sources[path.name] = regular_file(path)
+        found = HEADLINE.search(rocq_code(path.read_text()))
+        if found:
+            raise Rejected(f"{path}: mentions the headline {found.group(0)}; "
+                           "prove each milestone's statement instead")
     return sources
 
 
