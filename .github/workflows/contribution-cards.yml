@@ -16,8 +16,10 @@ concurrency:
 
 jobs:
   comment:
+    # The public ledger cannot read private replays before launch.
     if: >-
       github.repository == 'bloom-directory/pqai-ethereum' &&
+      !github.event.repository.private &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)
