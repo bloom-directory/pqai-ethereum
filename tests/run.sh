@@ -10,6 +10,7 @@ if [[ $(git -C "$vm" rev-parse --verify HEAD 2>/dev/null || true) != "$pin" ]]; 
 fi
 [[ $(git -C "$vm" rev-parse HEAD) == "$pin" && -z $(git -C "$vm" status --porcelain) ]] ||
     { echo "Expected clean upstream cache at $pin in $vm" >&2; exit 1; }
+python3 -B tests/components/prepare.py
 export CARGO_TARGET_DIR="$PWD/tests/target"
 if [[ " $* " == *" --ci "* || " $* " == *" --release "* ]]; then
     python3 -B .github/scripts/catalogue.py --upstream "$vm"

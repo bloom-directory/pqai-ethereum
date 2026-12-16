@@ -192,3 +192,18 @@ fn abi_error_schema() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn pinned_component_access() {
+    use components::{
+        Digest,
+        reference::{Transcript, keccak_f},
+    };
+    let mut lanes = [0; 25];
+    keccak_f(&mut lanes);
+    assert_eq!(lanes[0], 0xf1258f7940e1dde7);
+    let mut cursor = Transcript::new(&[0; 24], Digest([0; 32]), Digest([0; 32]), true);
+    assert!(cursor.next_scalar().is_ok());
+    assert_eq!(cursor.scalars_read(), 1);
+    assert!(cursor.next_scalar().is_err());
+}

@@ -99,6 +99,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "components"
+version = "0.0.0"
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -632,6 +636,7 @@ name = "pqai-tests"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "components",
  "serde",
  "serde_json",
  "sha2 0.11.3",

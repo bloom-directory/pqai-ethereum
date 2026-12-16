@@ -22,9 +22,9 @@ Local runs assemble the working WAT. Pass `--module verifier=verifier.wasm` and 
 | Nightly | `--extended` runs ten times each sample budget | Upstream `--corpus` and additional proof bit flips |
 | Release | All catalogue proofs required on the replay revision | Extended corpus plus Lean verdict comparison and upstream structured differential fuzzing |
 
-The execution inputs are `bytecode.bin` (little-endian u64 words), `public_input.bin` (32 bytes) and `proof.bin` from leanVM's `formal/lean_vm/scripts/export-verifier-fixtures-rust.sh`. Each case compares program preparation and checked `verify_execution` through the full summary or rejection category. Lean compares acceptance only.
+The execution inputs are `bytecode.bin` (little-endian u64 words), `public_input.bin` (32 bytes) and `proof.bin` from leanVM's `formal/Proofs/lean_vm/scripts/export-verifier-fixtures-rust.sh`. Each case compares program preparation and checked `verify_execution` through the full summary or rejection category. Lean compares acceptance only.
 
-To include Lean, build `lake build leanvm-verify` in the pinned checkout's `formal/lean_vm` and set `LEAN_VERIFY` to the absolute path of `.lake/build/bin/leanvm-verify`. Extended runs with Lean use upstream `scripts/fuzz-verifier.py` with seed 1 and 250 cases per fixture. Its batch interface sends the same structured and random mutations through the Rust harness and any linked Wasm candidate. Crashes and missing verdicts fail. For release, download the proof replay bundle from a successful full replay at HEAD and run
+To include Lean, build `lake build leanvm-verify` in the pinned checkout's `formal/Proofs/lean_vm` and set `LEAN_VERIFY` to the absolute path of `.lake/build/bin/leanvm-verify`. Extended runs with Lean use upstream `scripts/fuzz-verifier.py` with seed 1 and 250 cases per fixture. Its batch interface sends the same structured and random mutations through the Rust harness and any linked Wasm candidate. Crashes and missing verdicts fail. For release, download the proof replay bundle from a successful full replay at HEAD and run
 
 ```sh
 LEAN_VERIFY=/absolute/path/to/leanvm-verify ./ltp test --all --release --replay /path/to/proof-replay-bundle
@@ -76,3 +76,7 @@ A matching run is compatibility evidence. Proof acceptance still requires the re
 Run `python3 -B tests/composition/run.py` inside the pinned checker with the repository checked out and the opam environment active. The test creates a temporary registry. It first proves a consumer export with an absent provider. It then replays the provider, adds an import and a second export to the consumer and checks both consumer theorems on the changed bytes.
 
 The Rocq statements check the parsed module shapes and a WasmCert execution returning 7 in a concrete linked store with the same memory address in both instances. They exercise proof reuse and reachability. Production contracts must additionally cover every permitted linking and every execution, including termination and memory effects.
+
+## Component reference access
+
+Use the public `verifier` crate first. For public items hidden by private modules, use `components::reference`. The [generator](components/prepare.py) reads the pinned verifier source blobs and appends only named re-exports to the temporary crate root. Propose new re-exports in a maintenance PR. Keep algorithm implementations upstream. The execution comparison always uses the unmodified `verifier` crate.

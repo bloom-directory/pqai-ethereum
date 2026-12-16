@@ -4,11 +4,11 @@
   "upstream": {
     "repository": "https://github.com/leanEthereum/leanVM",
     "branch": "main",
-    "commit": "bc52cb9742ab423a57ce3322114b0e38b413270f",
-    "url": "https://github.com/leanEthereum/leanVM/tree/bc52cb9742ab423a57ce3322114b0e38b413270f",
+    "commit": "114ddac89af0f329d947238fa72920d668d45f76",
+    "url": "https://github.com/leanEthereum/leanVM/tree/114ddac89af0f329d947238fa72920d668d45f76",
     "entrypoint": "crates/verifier/src/lib.rs#verify_execution",
     "preparation": "crates/verifier/src/bytecode.rs#Bytecode::new",
-    "lean": "formal/Statement/Verifier/Lib.lean#verifyWith"
+    "lean": "formal/Spec/Verifier/Lib.lean#verifyWith"
   },
   "boundary": {
     "inputs": [
@@ -48,8 +48,7 @@
         "crates/verifier/src/field.rs"
       ],
       "lean": [
-        "formal/Statement/FieldK.lean",
-        "formal/Statement/Field.lean"
+        "formal/Spec/Field.lean"
       ],
       "requires": [],
       "milestones": [
@@ -111,7 +110,7 @@
         "crates/verifier/src/field.rs"
       ],
       "lean": [
-        "formal/Statement/Field.lean"
+        "formal/Spec/Field.lean"
       ],
       "requires": [
         "field-k"
@@ -179,7 +178,7 @@
         "crates/verifier/src/hash.rs"
       ],
       "lean": [
-        "formal/Statement/Keccak.lean"
+        "formal/Spec/Keccak.lean"
       ],
       "requires": [],
       "milestones": [
@@ -205,8 +204,8 @@
         "crates/verifier/src/hash.rs"
       ],
       "lean": [
-        "formal/Statement/Keccak.lean",
-        "formal/Statement/Field.lean"
+        "formal/Spec/Keccak.lean",
+        "formal/Spec/Field.lean"
       ],
       "requires": [
         "field-e",
@@ -251,9 +250,9 @@
         "crates/verifier/src/lib.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/Layout.lean",
-        "formal/Statement/Verifier/Whir.lean",
-        "formal/Statement/Verifier/Lib.lean"
+        "formal/Spec/Verifier/Layout.lean",
+        "formal/Spec/Verifier/Whir.lean",
+        "formal/Spec/Verifier/Lib.lean"
       ],
       "requires": [],
       "milestones": [
@@ -287,7 +286,7 @@
         "crates/verifier/src/multilinear.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/Multilinear.lean"
+        "formal/Spec/Verifier/Multilinear.lean"
       ],
       "requires": [
         "field-e"
@@ -349,9 +348,9 @@
         "crates/verifier/src/layout.rs"
       ],
       "lean": [
-        "formal/Statement/LeanIsa.lean",
-        "formal/Statement/Verifier/Layout.lean",
-        "formal/Statement/Verifier/Lib.lean"
+        "formal/Spec/LeanIsa.lean",
+        "formal/Spec/Verifier/Layout.lean",
+        "formal/Spec/Verifier/Lib.lean"
       ],
       "requires": [
         "hash",
@@ -369,7 +368,7 @@
             "is_valid_encoding_of_a_leanisa_program",
             "keccak_flags_are_valid"
           ],
-          "acceptance": "Accept exactly the valid 16-slot stacked instruction encodings with power-of-two instruction count and legal flags.",
+          "acceptance": "Accept exactly the valid 16-slot stacked instruction encodings with power-of-two instruction count and legal flags including exactly one KECCAK write mode.",
           "tests": "Compare isa::Program::stacked_bytecode with bad opcodes, DEREF combinations, flag conflicts, padding and empty input."
         },
         {
@@ -409,7 +408,7 @@
         "crates/verifier/src/transcript.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/Transcript.lean"
+        "formal/Spec/Verifier/Transcript.lean"
       ],
       "requires": [
         "field-e",
@@ -488,7 +487,7 @@
         "crates/verifier/src/transcript.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/Transcript.lean"
+        "formal/Spec/Verifier/Transcript.lean"
       ],
       "requires": [
         "hash",
@@ -531,7 +530,7 @@
         "crates/verifier/src/transcript.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/Transcript.lean"
+        "formal/Spec/Verifier/Transcript.lean"
       ],
       "requires": [
         "field-e",
@@ -575,8 +574,8 @@
         "crates/verifier/src/keccak.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/Layout.lean",
-        "formal/Statement/Verifier/Keccak.lean"
+        "formal/Spec/Verifier/Layout.lean",
+        "formal/Spec/Verifier/Keccak.lean"
       ],
       "requires": [
         "bytecode",
@@ -649,7 +648,7 @@
         "crates/verifier/src/bus.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/Bus.lean"
+        "formal/Spec/Verifier/Bus.lean"
       ],
       "requires": [
         "layout",
@@ -709,8 +708,8 @@
         "crates/verifier/src/lib.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/Keccak.lean",
-        "formal/Statement/Verifier/Lib.lean"
+        "formal/Spec/Verifier/Keccak.lean",
+        "formal/Spec/Verifier/Lib.lean"
       ],
       "requires": [
         "layout",
@@ -733,7 +732,7 @@
             "input_weights",
             "input_slice_weights"
           ],
-          "acceptance": "Reduce word claims to weighted bit claims using the pinned window and slot order.",
+          "acceptance": "Reduce word claims to weighted bit claims using 20-byte values, the pinned window order and both partial-fill slots.",
           "tests": "Compare a single active bit per lane and placed-write windows with the upstream model."
         },
         {
@@ -772,7 +771,7 @@
         "crates/verifier/src/ring_switch.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/RingSwitch.lean"
+        "formal/Spec/Verifier/RingSwitch.lean"
       ],
       "requires": [
         "field-e",
@@ -819,7 +818,7 @@
         "crates/verifier/src/whir.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/Whir.lean"
+        "formal/Spec/Verifier/Whir.lean"
       ],
       "requires": [
         "field-e",
@@ -903,8 +902,8 @@
         "crates/verifier/src/bus.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/Lib.lean",
-        "formal/Statement/Verifier/Bus.lean"
+        "formal/Spec/Verifier/Lib.lean",
+        "formal/Spec/Verifier/Bus.lean"
       ],
       "requires": [
         "field-e",
@@ -971,8 +970,8 @@
         "crates/verifier/src/layout.rs"
       ],
       "lean": [
-        "formal/Statement/Verifier/Lib.lean",
-        "formal/Statement/LeanVmVerifier.lean"
+        "formal/Spec/Verifier/Lib.lean",
+        "formal/Spec/Verifier/Parameters.lean"
       ],
       "requires": [
         "bus",
