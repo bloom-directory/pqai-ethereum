@@ -44,7 +44,13 @@ def github(path, *args):
 
 def comment(pull, handle, count):
     url = f"{SITE}/cards/{pull}"
-    encoded = urllib.parse.quote(url, safe="")
+    suffix = "th" if 11 <= count % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(count % 10, "th")
+    caption = (
+        "I just made Ethereum a little more secure.\n"
+        "Join the community movement at pqai-ethereum.org.\n\n"
+        f"This is my {count}{suffix} contribution: pqai-ethereum.org/cards/{pull}"
+    )
+    encoded = urllib.parse.quote(caption, safe="")
     total = f"{count} contribution{'s' if count != 1 else ''}"
     medal = {10: "Bronze", 25: "Silver", 50: "Gold", 100: "Diamond"}.get(count)
     badge = f" **{medal} milestone!**" if medal else ""
@@ -54,8 +60,8 @@ def comment(pull, handle, count):
         f'<a href="{url}"><img src="{url}.png" width="480" '
         f'alt="@{handle} · {total} to pqai-ethereum"></a>\n\n'
         f"[View card]({url}) · [Download PNG]({url}.png) · "
-        f"[Share on X](https://twitter.com/intent/tweet?url={encoded}) · "
-        f"[Share on LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url={encoded})"
+        f"[Share on X](https://twitter.com/intent/tweet?text={encoded}) · "
+        f"[Share on LinkedIn]({url}#linkedin)"
     )
 
 

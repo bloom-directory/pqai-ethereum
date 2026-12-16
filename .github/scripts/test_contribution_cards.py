@@ -1,5 +1,6 @@
 import json
 import unittest
+from urllib.parse import unquote
 from unittest.mock import patch
 
 import contribution_cards as cards
@@ -41,3 +42,14 @@ class CardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cards.publish(dict(CARD, handle="ada @everyone"))
         self.assertEqual(gh.call_count, 3)
+
+    def test_share_caption_uses_count_and_original_pr(self):
+        for ordinal in ("1st", "2nd", "3rd", "10th", "11th", "12th", "13th", "21st", "100th", "112th"):
+            body = cards.comment(43, "Ada", int(ordinal[:-2]))
+            text = body.split("intent/tweet?text=")[1].split(")")[0]
+            self.assertEqual(unquote(text), (
+                "I just made Ethereum a little more secure.\n"
+                "Join the community movement at pqai-ethereum.org.\n\n"
+                f"This is my {ordinal} contribution: pqai-ethereum.org/cards/43"
+            ))
+            self.assertIn("[Share on LinkedIn](https://pqai-ethereum.org/cards/43#linkedin)", body)
