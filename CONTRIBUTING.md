@@ -60,7 +60,11 @@ The scope contributor supplies the reference binding and coverage plan under the
 
 ### Shared proof steps
 
-Declare `source proof` in verify.conf and use `From PQAI Require Import Steps.` in a proof module. [Steps.v](proof/Steps.v) covers WasmCert reductions including i32 and i64 operations. Proving a step still leaves the obligation to handle every possible successor. Keep target-specific lemmas in the target.
+Declare `source proof` in verify.conf. Import the modules you need with `From PQAI Require Import Steps Determinacy Termination.` Keep target-specific lemmas in the target.
+
+- [Steps.v](proof/Steps.v) constructs WasmCert reductions and execution traces, including i32 and i64 operations.
+- [Determinacy.v](proof/Determinacy.v) uses `step_focus` to constrain possible successors at the first non-value instruction. Check the cases in `allowed` before extending the proof to a new instruction.
+- [Termination.v](proof/Termination.v) lifts a unique step into a proof covering every execution. Supply your contract’s termination predicate and step constructor. [FieldK.v](targets/field-k/FieldK.v) uses `native_call`, `local_get_code`, `binop_i64_code` and `returned` for a single-result function. The target must still establish the final state and linking.
 
 ### Evolving a proved milestone
 
