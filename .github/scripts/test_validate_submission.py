@@ -1,3 +1,4 @@
+from copy import deepcopy
 from pathlib import Path
 import runpy
 import tempfile
@@ -73,6 +74,52 @@ class ScopeTests(unittest.TestCase):
                 validate_scope(target, [spec])
             config.touch()
             validate_scope(target, [spec, str(config)])
+
+
+class ScopePreservationTests(unittest.TestCase):
+    def setUp(self):
+        self.before = dict(
+            proof="Sample", statement="Specs.Sample.accepted",
+            contracts=[dict(module="Sample", path="targets/sample/Contract.v")],
+            artifacts=[dict(name="own", wat="targets/sample/a.wat"),
+                       dict(name="provider", wat="targets/provider/b.wat")],
+            milestones=[dict(id="sample.first", statement="first", theorem="first_ok",
+                             requires=["provider.size"],
+                             export=dict(name="first", abi="buffers", inputs=1,
+                                         memory=dict(output="returned-length", scratch="preserve",
+                                                     on_error="preserve")))])
+        self.after = deepcopy(self.before)
+        self.after["milestones"][0]["artifacts"] = ["own", "provider"]
+        self.after["artifacts"].append(dict(name="extra", wat="targets/extra/c.wat"))
+        self.after["milestones"].append(dict(id="sample.second"))
+
+    def test_new_provider_with_equivalent_explicit_bindings(self):
+        validator["preserve_scope"](self.before, self.after)
+
+    def test_existing_declarations_are_fixed_even_without_credit(self):
+        for path, value in [
+            (("proof",), "Other"), (("statement",), "Specs.Other.accepted"),
+            (("contracts", 0, "path"), "Other.v"), (("artifacts", 0, "wat"), "other.wat"),
+            (("milestones", 0, "artifacts"), ["provider", "own"]),
+            (("milestones", 0, "statement"), "weaker"), (("milestones", 0, "theorem"), "other_ok"),
+            (("milestones", 0, "requires"), []), (("milestones", 0, "export", "name"), "other"),
+            (("milestones", 0, "export", "abi"), "i64"), (("milestones", 0, "export", "inputs"), 2),
+            (("milestones", 0, "export", "memory", "scratch"), "writable"),
+            (("milestones", 0, "export", "memory", "output"), "capacity"),
+            (("milestones", 0, "export", "memory", "on_error"), "within-buffers"),
+        ]:
+            with self.subTest(path=path), self.assertRaisesRegex(SystemExit, "maintenance PR"):
+                after = deepcopy(self.after)
+                field = after
+                for key in path[:-1]:
+                    field = field[key]
+                field[path[-1]] = value
+                validator["preserve_scope"](self.before, after)
+
+    def test_implicit_bindings_cannot_grow(self):
+        del self.after["milestones"][0]["artifacts"]
+        with self.assertRaisesRegex(SystemExit, "ordered artifact"):
+            validator["preserve_scope"](self.before, self.after)
 
 
 class ProofTests(unittest.TestCase):
