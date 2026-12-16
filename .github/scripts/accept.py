@@ -191,7 +191,7 @@ def load_config(trusted, *, historical=False):
     return config
 
 
-def validate_metadata(entry, exports, where):
+def validate_metadata(entry, exports, where, *, historical):
     allowed = {"id", "statement", "theorem", "requires", "artifacts", "recommended", "title", "summary", "export"}
     if not isinstance(entry, dict) or set(entry) - allowed:
         raise Rejected(f"{where}: invalid milestone fields")
@@ -199,8 +199,18 @@ def validate_metadata(entry, exports, where):
             not isinstance(entry.get(key, ""), str) for key in ("title", "summary")):
         raise Rejected(f"{where}: invalid title, summary or recommendation")
     export = entry.get("export")
-    if not isinstance(export, dict) or set(export) != {"name", "abi", "inputs"}:
+    required = {"name", "abi", "inputs"}
+    if not isinstance(export, dict) or not required <= export.keys() <= required | {"memory"}:
         raise Rejected(f"{where}: each milestone needs an export name, ABI and input count")
+    if export["abi"] == "buffers" and ("memory" in export or not historical):
+        memory = export.get("memory")
+        if (not isinstance(memory, dict) or set(memory) != {"output", "scratch", "on_error"}
+                or memory["output"] not in ("returned-length", "capacity")
+                or memory["scratch"] not in ("preserve", "writable")
+                or memory["on_error"] not in ("preserve", "within-buffers")):
+            raise Rejected(f"{where}: declare output, scratch and error memory effects")
+    elif "memory" in export:
+        raise Rejected(f"{where}: scalar exports cannot declare memory effects")
     name = export["name"]
     if not isinstance(name, str) or not name.strip() or name in exports:
         raise Rejected(f"{where}: invalid or duplicate export {name}")
@@ -224,7 +234,7 @@ def load_milestones(trusted, name, *, historical=False):
             milestones = data["milestones"]
             exports = set()
             for entry in milestones:
-                validate_metadata(entry, exports, where)
+                validate_metadata(entry, exports, where, historical=historical)
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise Rejected(f"{where}: can't read the milestones: {error}")
     if not isinstance(milestones, list) or not milestones:

@@ -78,7 +78,7 @@
 <text x="237" y="936" font-size="16" fill="#006856" font-weight="700" text-anchor="start">CI</text>
 <text x="237" y="969" font-size="25" fill="#142840" font-weight="700" text-anchor="start">Check the PR and replay proofs against exact bytes</text>
 <text x="237" y="1002" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Check claims, scopes, names, prerequisites, types and assumptions.</text>
-<text x="237" y="1030" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Compare Wasm with pinned leanVM Rust and check ABI errors.</text>
+<text x="237" y="1030" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Compare with pinned Rust and check ABI status and memory.</text>
 <text x="237" y="1058" font-size="21" fill="#354D67" font-weight="400" text-anchor="start">Until an export exists, run only its Rust reference cases.</text>
 <text x="237" y="1086" font-family="Menlo, Consolas, monospace" font-size="18" xml:space="preserve"><tspan fill="#006856" font-weight="700">./ltp</tspan> <tspan fill="#006856" font-weight="700">test</tspan> <tspan fill="#6B3497" font-weight="400">--all</tspan> <tspan fill="#6B3497" font-weight="400">--ci</tspan> <tspan fill="#6B3497" font-weight="400">--replay</tspan> <tspan fill="#344B65" font-weight="400">&lt;bundle&gt;</tspan></text>
 <path d="M600 1108 V1139" fill="none" stroke="#62758B" stroke-width="2.5" stroke-linejoin="round"  marker-end="url(#arrow)"/>

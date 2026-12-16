@@ -13,3 +13,8 @@ recommended = true
 name = "e_codec"
 abi = "buffers"
 inputs = 1
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"

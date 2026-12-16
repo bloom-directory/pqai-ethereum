@@ -40,17 +40,36 @@ Supply a reviewed `adapter.rs` with an `ADAPTER` containing two functions keyed 
 - `cases` streams inputs through `Cases::example`. Include positive, boundary and negative examples. Pass `Upstream` for a direct comparison, `Known(bytes)` for an independent answer or `Forbidden(bytes)` for a common wrong result. Scalar words are eight little-endian bytes. Buffer contents follow the target's encoding.
 - Choose structured inputs and deterministic families in the adapter. `Cases::seeded` supplies a sample index and reproducible `sample.bytes(stream, length)` from SHA-256 of seed 1 and the sample, stream and block indices. Vary lengths or shapes as needed. The runner controls sample budgets, runs the candidate, checks the answers and records failures. Use `?` to propagate every error.
 
+### Buffer conformance
+
+ABI v1 sets the write boundary. A scope may promise to preserve more memory. Record those promises from `Contract.v` under the buffer export in `target.toml`. Scalar exports omit this table.
+
+```toml
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"
+```
+
+| Field | Options |
+| --- | --- |
+| `output` | `returned-length` protects unused capacity. `capacity` allows the whole output region. |
+| `scratch` | `preserve` protects all scratch bytes. `writable` permits changes inside scratch. |
+| `on_error` | `preserve` protects all memory. `within-buffers` permits changes only inside in-bounds output and scratch, excluding inputs. |
+
+Call `cases.probe(inputs, minimum_output, minimum_scratch)?` once per buffer milestone. Supply one valid input and its minimum capacities in bytes. Leave room for aligned gaps and spare capacity. Use a representative input with nonempty regions where possible. The runner obtains the answer from pinned Rust and generates layouts at nonzero offsets, with minimum and spare capacity and near the 4 GiB boundary. Shortening a required buffer by one byte must return `-1`. Misalignment, overlap and out-of-bounds regions must return `-2`.
+
+Each layout runs in fresh memory with nonzero guard bytes. The runner checks the status, successful output and every memory page against the declared effects. Ordinary differential calls check inputs and padding and guard up to 64 bytes at each end of protected output tails and scratch. These checks observe final contents. Proofs must cover arbitrary initial states and executions.
+
 ### Expected ABI errors
 
-For a buffer contract that preserves memory on rejection, use `cases.abi_error("short-output", [[0, 24], [24, 23], [48, 0]], -1)` with a unique name, one unsigned wasm32 offset and length pair per input, then output and scratch and the expected status.
+Use `cases.abi_error("short-input", [[0, 23], [24, 24], [48, 0]], -2)` for additional contract-specific errors that must preserve all memory. Give a unique name, one unsigned wasm32 offset and length pair per input, then output and scratch, and the exact status. Cover domain-specific lengths, empty regions and error precedence in the adapter. The upstream Rust API does not take Wasm offsets.
 
-The harness passes these raw arguments directly to Wasm. It seeds up to 64 bytes at each in-bounds end of each region and compares every memory page before and after the call. A trap, a different status or any changed byte fails the case. The counterexample records the case, regions, expected status and diagnostic. This checks final memory contents only. A proof must still cover arbitrary initial states and every execution.
-
-The scope contract supplies these expectations because the upstream Rust API does not take Wasm offsets. The runner reports these cases separately as pending until the export exists. Only ordinary examples and generated cases count toward the Rust comparison total.
+Layout and error cases are reported separately as pending until the export exists. Failures record the raw regions, expected status and diagnostic alongside the revision and module hashes.
 
 ## Wasm ABI v1
 
-- **Linking.** One module per target. Import functions under the provider's exact catalogue ID and exported function name. Only direct `requires` edges are allowed. Instantiate each provider once per invocation in dependency order. No host calls, imported globals, tables or start functions. Component scopes define the exact export names, parameter types and results. Keep published signatures stable.
+- **Linking.** One module per target. Import functions under the provider's exact catalogue ID and exported function name. Only direct `requires` edges are allowed. Instantiate each provider once per invocation in dependency order. No host calls, imported globals, tables or start functions. Component scopes define the exact export names, parameter types, results and [memory guarantees](#buffer-conformance). Keep published signatures stable.
 - **Memory.** Every memory-using module imports the same non-threaded wasm32 `(import "env" "memory" (memory 65536 65536))`. The caller supplies one fixed 4 GiB memory. No private memory, growth or implicit allocator. Pure scalar functions such as `field-k.k_add` and `field-k.k_mul` use `(i64, i64) -> i64` without memory.
 - **Buffers.** Pass read-only inputs first, then output and scratch. Each region is a pair of unsigned i32 byte offset and byte length. Require eight-byte aligned starts, disjoint regions and widened bounds checks before access. The exclusive end may equal 2^32. Offset zero is valid. A single length is at most 2^32 − 1. The caller owns all storage. Write only inside output and scratch, pass bounded subregions to callees and retain no pointers. Encode words little-endian and field limbs in ascending coefficient order.
 - **Returns.** Buffer functions return a nonnegative i32 count of output bytes, -1 for insufficient resources or -2 for invalid regions. Protocol rejection is encoded in output. Traps always fail. Negative results fail ordinary conformance cases and must match exactly in [expected ABI errors](#expected-abi-errors).
