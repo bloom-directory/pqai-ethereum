@@ -12,14 +12,15 @@ import json
 import board
 
 
-class LocalClaimTests(unittest.TestCase):
+class ClaimCommandTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.repo = Path(tmp.name)
         source = Path(__file__).resolve().parents[2]
         write_tree(self.repo)
-        shutil.copytree(source / ".github/scripts", self.repo / ".github/scripts")
+        shutil.copytree(source / ".github/scripts", self.repo / ".github/scripts",
+                        ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy(source / "ltp", self.repo)
         self.call("git", "init", "-b", "main")
         self.call("git", "add", ".")
@@ -31,40 +32,59 @@ class LocalClaimTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, ok, result.stderr)
         return result.stdout
 
-    def test_local_lease(self):
+    commands = (("next", "--all"), ("next", "--scope"), ("claim", "sample.size"),
+                ("claim", "other.read", "--scope", "--dry-run"), ("confirm",),
+                ("submit", "--dry-run"), ("submit", "--no-check"))
+
+    def assert_blocked(self, message):
+        for args in self.commands:
+            with self.subTest(args=args):
+                result = subprocess.run(["./ltp", *args], cwd=self.repo, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(result.stdout, "")
+        self.assertEqual(self.call("git", "branch", "--format=%(refname:short)"), "main\n")
+        self.assertEqual(self.call("git", "status", "--porcelain"), "")
+
+    def test_missing_or_local_origin(self):
+        self.assert_blocked("personal GitHub fork")
+        self.call("git", "remote", "add", "origin", str(self.repo))
+        self.assert_blocked("personal GitHub fork")
+        self.call("python3", "-B", ".github/scripts/board.py", ok=False)
+        self.call("git", "remote", "set-url", "origin", "https://github.com/alice/pqai-ethereum")
+        self.assert_blocked("configure a remote for bloom-directory/pqai-ethereum")
+
+    def test_github_authentication_required(self):
+        remote = self.hosted_setup("alice")
+        with patch.dict(os.environ, GH_SIGNED_OUT="1"):
+            self.assert_blocked("gh auth login")
+        self.assertFalse((remote / "created").exists())
+
+    def test_discovery_and_preview_use_github(self):
+        remote = self.hosted_setup("alice")
+        self.call("git", "branch", "claim/sample.size")
         self.assertIn("sample.size", self.call("./ltp", "next"))
         self.assertIn("Obligation: sample.size", self.call("./ltp", "claim", "sample.size", "--dry-run"))
         self.assertEqual(self.call("git", "branch", "--show-current").strip(), "main")
+        self.assertFalse((remote / "created").exists())
         self.call("./ltp", "claim", "sample.unknown", ok=False)
         self.call("./ltp", "claim", "sample.size", "--scope", "--dry-run", ok=False)
-        self.call("./ltp", "claim", "sample.size")
-        self.assertEqual(self.call("git", "branch", "--show-current").strip(), "claim/sample.size")
-        self.call("./ltp", "claim", "sample.size", ok=False)
         self.call("./ltp", "claim", "sample", ok=False)
-        self.call("./ltp", "submit", ok=False)
-        self.assertEqual(self.call("git", "remote"), "")
+        self.call("./ltp", "claim", "other", "--scope", ok=False)
 
     def test_planned_scopes_are_separate_from_proofs(self):
+        self.hosted_setup("alice")
         self.assertNotIn("other.read", self.call("./ltp", "next"))
-        scopes = self.call("./ltp", "next", "--scope")
+        scopes = self.call("./ltp", "next", "--scope", "--all")
         self.assertIn("other.read", scopes)
         self.assertNotIn("verifier.execution", scopes)
         self.call("./ltp", "claim", "other.read", ok=False)
         self.call("./ltp", "claim", "verifier.execution", "--scope", ok=False)
-        self.call("./ltp", "claim", "verifier", "--scope", ok=False)
-        self.call("./ltp", "claim", "other.read", "--scope")
-        self.assertNotIn("other.read", self.call("./ltp", "next", "--scope"))
-        self.call("./ltp", "claim", "other.read", "--scope", ok=False)
-        self.call("git", "switch", "main")
-        self.call("./ltp", "claim", "sample.header", "--scope")
-        self.call("./ltp", "next", "--scope", ok=False)
-
-
-    def test_target_wide_claims_rejected_even_when_available(self):
-        self.call("./ltp", "claim", "sample", ok=False)
-        self.call("./ltp", "claim", "other", "--scope", ok=False)
-        self.call("git", "branch", "claim/sample")
-        self.assertIn("sample.size", self.call("./ltp", "next"))
+        with patch.dict(os.environ, MARKER="claim:scope:other.read"):
+            self.call("./ltp", "claim", "other.read", "--scope")
+            self.call("git", "switch", "main")
+            self.assertNotIn("other.read", self.call("./ltp", "next", "--scope", "--all"))
+            self.call("./ltp", "claim", "other.read", "--scope", ok=False)
 
     def hosted_setup(self, owner):
         tmp = tempfile.TemporaryDirectory()
@@ -96,6 +116,8 @@ remote = Path(os.environ["REMOTE"])
 args = sys.argv[1:]
 cmd = " ".join(args[:2])
 if cmd == "api user":
+    if os.getenv("GH_SIGNED_OUT"):
+        sys.exit(1)
     print("alice")
 elif cmd.startswith("api users/"):
     print("User" if args[1] == "users/alice" else "Organization")
@@ -110,7 +132,7 @@ elif "pulls?" in " ".join(args):
     marker = os.getenv("MARKER", "claim:proof:sample.size")
     page = []
     if (remote / "created").exists():
-        page.append(dict(number=7, state="open", base=dict(ref="main"), labels=[dict(name=marker)],
+        page.append(dict(number=7, state="open", user=dict(login="alice"), base=dict(ref="main"), labels=[dict(name=marker)],
                          body=(remote / "body").read_text()))
     print(json.dumps([page]))
 elif cmd == "pr create":
@@ -131,15 +153,30 @@ else:
         self.addCleanup(env.stop)
         return remote
 
+    def test_canonical_origin_alone_supports_discovery_and_preview(self):
+        remote = self.hosted_setup("bloom-directory")
+        self.assertEqual(self.call("git", "remote"), "origin\n")
+        for url in ("git@github.com:bloom-directory/pqai-ethereum.git",
+                    "https://github.com/bloom-directory/pqai-ethereum",
+                    "ssh://git@github.com/bloom-directory/pqai-ethereum.git"):
+            with self.subTest(url=url):
+                self.call("git", "remote", "set-url", "origin", url)
+                self.assertIn("sample.size", self.call("./ltp", "next"))
+                preview = self.call("./ltp", "claim", "sample.size", "--dry-run")
+                self.assertIn("from origin/main", preview)
+                self.assertIn("head sample-size-proof-alice", preview)
+        self.assertFalse((remote / "created").exists())
+
     def test_direct_org_claim_and_submit(self):
         remote = self.hosted_setup("bloom-directory")
         self.call("./ltp", "claim", "sample.size")
         self.assertIn("--head sample-size-proof-alice ", (remote / "created").read_text())
+        self.assertIn("Confirmed proof claim for sample.size", self.call("./ltp", "confirm"))
         self.assertEqual(self.call("git", "diff", "main", "HEAD"), "")
         self.call("./ltp", "submit", "--no-check")
         self.assertTrue((remote / "ready").exists())
 
-    def test_submit_requires_the_claimed_proof_before_pushing(self):
+    def stub_replay(self):
         # Replace only the expensive replay in the trusted base checkout.
         checker = self.repo / ".github/scripts/accept.py"
         checker.rename(checker.with_name("real_accept.py"))
@@ -156,15 +193,30 @@ if __name__ == "__main__":
         self.call("git", "add", ".github/scripts")
         self.call("git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                   "commit", "--no-gpg-sign", "-am", "Stub proof replay")
-        remote = self.hosted_setup("alice")
-        docker = remote.parent / "docker"
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        docker = Path(tmp.name) / "docker"
         docker.write_text("#!/bin/sh\nexit 1\n")
         docker.chmod(0o755)
+        env = patch.dict(os.environ, PATH=tmp.name + os.pathsep + os.environ["PATH"], LTP_IMAGE="test")
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_accept_without_origin_uses_local_main(self):
+        self.stub_replay()
+        self.call("git", "switch", "-c", "work")
+        (self.repo / ".github/scripts/accept.py").write_text("raise SystemExit(1)")
+        with patch.dict(os.environ, PROVED="sample.size"):
+            self.assertIn("Checking sample.size", self.call("./ltp", "accept", "sample.size"))
+
+    def test_submit_requires_the_claimed_proof_before_pushing(self):
+        self.stub_replay()
+        remote = self.hosted_setup("alice")
         self.call("./ltp", "claim", "sample.size")
         branch = self.call("git", "branch", "--show-current").strip()
         initial = self.call("git", "rev-parse", "HEAD")
         self.call("git", "commit", "--allow-empty", "-m", "Candidate")
-        with patch.dict(os.environ, LTP_IMAGE="test", PROVED="sample.other"):
+        with patch.dict(os.environ, PROVED="sample.other"):
             for flags in (["--dry-run"], []):
                 output = self.call("./ltp", "submit", *flags, ok=False)
                 self.assertIn("Checking sample.size", output)

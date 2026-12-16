@@ -4,7 +4,7 @@ This project builds an independent WebAssembly verifier for leanVM execution pro
 
 ## First claim
 
-For hosted work, authenticate GitHub CLI with `gh auth login`. Use a writable personal fork as `origin` and `bloom-directory/pqai-ethereum` as `upstream`, or a writable clone of the project. Start from the exact upstream main commit with a clean working tree. Claim one milestone and wait for CI confirmation. Drafts expire after two idle days. Discovery requires that revision’s successful Milestone replay. See [claim setup](CONTRIBUTING.md#claim-a-milestone).
+Discovery and claims require GitHub. Authenticate GitHub CLI with `gh auth login`. Use a writable personal fork as `origin` and `bloom-directory/pqai-ethereum` as `upstream`, or a writable clone of the project. Start from the exact upstream main commit with a clean working tree. Claim one milestone and wait for CI confirmation. Drafts expire after two idle days. Discovery requires that revision’s successful Milestone replay. See [claim setup](CONTRIBUTING.md#claim-a-milestone).
 
 Find available work on the current revision.
 
@@ -17,7 +17,7 @@ Replace `<id>` with a dotted milestone from the list. Preview a proof with `./lt
 
 For a completed example, see [**field-k.add**](targets/field-k/FieldK.v). It proves that the Wasm export terminates with the correct sum. Addition in this field uses carry-less XOR instead of integer `i64.add`.
 
-Read [join.txt](join.txt) before claiming. Discovery needs Git, a POSIX shell and Python 3.11+. Replay uses Docker. Differential tests require current stable Rust with Cargo. They run the pinned reference alone until a Wasm implementation is present. In a checkout without an origin, claims are local Git branches. No website is required.
+Read [join.txt](join.txt) before claiming. Discovery needs Git, a POSIX shell and Python 3.11+. Replay uses Docker. Differential tests require current stable Rust with Cargo. They run the pinned reference alone until a Wasm implementation is present. You can run `./ltp check`, `./ltp test`, `./ltp accept` and `./ltp scopes` without a GitHub remote or account.
 
 ## From a claim to a validated verifier
 

@@ -1,4 +1,5 @@
 """Read registered scopes from this checkout. Only replay can earn proof credit."""
+import argparse
 import json
 from pathlib import Path
 import subprocess
@@ -40,30 +41,19 @@ def hosted(repo, *, allow_pending=False):
     return proved, [pull for page in pages for pull in page]
 
 
-def local():
-    branches = output("git", "for-each-ref", "--format=%(refname:strip=3)", "refs/heads/claim/")
-    pulls = [dict(number="local", key=task, user=dict(login="local"))
-             for task in branches.splitlines() if "." in task]
-    return set(), pulls
-
-
 def board(targets, proved, pulls, scopes=False):
     registered_ids = {m["id"] for t in targets.values() for m in t["milestones"]}
     claims = {}
     winners = owners(pulls)
     for pull in pulls:
-        local_claim = pull["number"] == "local"
-        if local_claim:
-            key = pull["key"]
-        else:
-            task = reservation(pull)
-            if not task or CONFLICT in labels(pull):
-                continue
-            kind, key = task
-            if (kind == "proof") != (key in registered_ids):
-                continue
-            if EXPIRED not in labels(pull) and winners.get(task) != pull:
-                continue
+        task = reservation(pull)
+        if not task or CONFLICT in labels(pull):
+            continue
+        kind, key = task
+        if (kind == "proof") != (key in registered_ids):
+            continue
+        if EXPIRED not in labels(pull) and winners.get(task) != pull:
+            continue
         tag = f"#{pull['number']}"
         if EXPIRED in labels(pull):
             tag += ":expired"
@@ -89,6 +79,8 @@ def board(targets, proved, pulls, scopes=False):
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    repo = next((arg for arg in args if arg != "--scope"), None)
-    board(load_config(ROOT)["targets"], *(hosted(repo) if repo else local()), scopes="--scope" in args)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("repo")
+    parser.add_argument("--scope", action="store_true")
+    args = parser.parse_args()
+    board(load_config(ROOT)["targets"], *hosted(args.repo), scopes=args.scope)
