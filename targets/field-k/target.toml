@@ -26,3 +26,16 @@ requires = ["field-k.add"]
 name = "k_mul"
 abi = "i64"
 inputs = 2
+
+[[milestones]]
+id = "field-k.square"
+title = "Square an element of K"
+summary = "Return the reduced product of a K word with itself and preserve the caller, host and store."
+statement = "square"
+theorem = "square_accepted"
+requires = ["field-k.mul"]
+
+[milestones.export]
+name = "k_square"
+abi = "i64"
+inputs = 1
