@@ -28,9 +28,9 @@ For each target the script:
 A checked milestone can be accepted independently. A defined theorem that
 doesn't check rejects the submission.
 
-The submission's own compiler output goes to stderr, so it can't forge the
-markers this script reads from stdout. Only the generated Accept.v and the
-Rocq checker write to stdout.
+Markers carry a random mark chosen for each run. Accept.v elaborates the
+submission's theorem name, and a tactic there can print to stdout, but it
+can't know the mark, so it can't end a block or start one.
 """
 
 import argparse
@@ -38,6 +38,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import secrets
 from pathlib import Path
 import re
 import shutil
@@ -408,37 +409,37 @@ Print Assumptions accepted_proof.
 """
 
 
-def milestone_driver(index, entry):
+def milestone_driver(index, entry, mark):
     """Check one milestone, or report it open when the proof doesn't define
     its theorem. The probe's output is discarded, so only the generated
     Accept<n>.v and the Rocq checker write to stdout."""
     return f"""
-printf '@@ milestone %s\\n' {entry['id']}
+printf '{mark} milestone %s\\n' {entry['id']}
 if rocq compile -q "$@" trusted/Has{index}.v >/dev/null 2>&1; then
-    printf '@@ stage accept\\n'
-    printf '@@ assumptions-begin\\n'
+    printf '{mark} stage accept\\n'
+    printf '{mark} assumptions-begin\\n'
     rocq compile -q "$@" trusted/Accept{index}.v
-    printf '@@ assumptions-end\\n'
-    printf '@@ stage check\\n'
-    printf '@@ context-begin\\n'
+    printf '{mark} assumptions-end\\n'
+    printf '{mark} stage check\\n'
+    printf '{mark} context-begin\\n'
     rocqchk -silent -o "$@" Trusted.Accept{index} 2>&1
-    printf '@@ context-end\\n'
+    printf '{mark} context-end\\n'
 else
-    printf '@@ open %s\\n' {entry['id']}
+    printf '{mark} open %s\\n' {entry['id']}
 fi"""
 
 
-def driver(config, target, capture_wasm=False, *, scope=False, staged=None):
+def driver(config, target, capture_wasm=False, *, mark, scope=False, staged=None):
     namespace = config["namespace"]
-    milestones = "".join(milestone_driver(index, entry) for index, entry in enumerate(target["milestones"]))
+    milestones = "".join(milestone_driver(index, entry, mark) for index, entry in enumerate(target["milestones"]))
     contracts = "\n".join(
         f'rocq compile -q "$@" spec/{item["module"]}.v >&2' for item in target["contracts"]
     )
     check_contracts = f"""set -- -R "$theories" Wasm -Q spec Specs -Q proof {namespace} -Q trusted Trusted
-printf '@@ stage contracts\\n'
+printf '{mark} stage contracts\\n'
 {contracts}
 
-printf '@@ stage headline\\n'
+printf '{mark} stage headline\\n'
 rocq compile -q "$@" trusted/Headline.v >&2
 """
     setup = """set -eu
@@ -448,21 +449,21 @@ theories="$WASMCERT/_build/default/theories"
 """
     if scope:
         open_milestones = "\n".join(
-            f"printf '@@ milestone %s\\n@@ open %s\\n' {entry['id']} {entry['id']}"
+            f"printf '{mark} milestone %s\\n{mark} open %s\\n' {entry['id']} {entry['id']}"
             for entry in target["milestones"]
         )
-        return f"{setup}{check_contracts}{open_milestones}\nprintf '@@ stage done\\n'\n"
+        return f"{setup}{check_contracts}{open_milestones}\nprintf '{mark} stage done\\n'\n"
     if staged is None:
         staged = target["artifacts"]
     artifacts = "\n".join(
         f'wasm-tools parse wat/{item["name"]}.wat -o wasm/{item["name"]}.wasm\n'
         f'wasm-tools validate wasm/{item["name"]}.wasm\n'
-        f'printf "@@ sha256 %s %s\\n" {item["name"]} "$(digest wasm/{item["name"]}.wasm)"\n'
+        f'printf "{mark} sha256 %s %s\\n" {item["name"]} "$(digest wasm/{item["name"]}.wasm)"\n'
         f'embed wasm/{item["name"]}.wasm {item["name"]} >> proof/ArtifactBytes.v'
         for item in staged
     )
     export_wasm = "\n".join(
-        f'printf "@@ wasm %s %s\\n" {item["name"]} "$(od -An -v -tx1 wasm/{item["name"]}.wasm | tr -d \'[:space:]\')"'
+        f'printf "{mark} wasm %s %s\\n" {item["name"]} "$(od -An -v -tx1 wasm/{item["name"]}.wasm | tr -d \'[:space:]\')"'
         for item in staged
     ) if capture_wasm else ""
     return f"""{setup}. ./replay.sh
@@ -472,22 +473,22 @@ digest() {{
         cut -d' ' -f1
 }}
 
-printf '@@ stage build\\n'
-printf '@@ wasm-tools %s\\n' "$(wasm-tools --version)"
+printf '{mark} stage build\\n'
+printf '{mark} wasm-tools %s\\n' "$(wasm-tools --version)"
 printf '%s\\n' 'From Stdlib Require Import List Strings.Byte.' 'Import ListNotations.' \\
     > proof/ArtifactBytes.v
 {artifacts}
 
 {check_contracts}
-printf '@@ stage proof\\n'
+printf '{mark} stage proof\\n'
 compile_proof "$@" >&2
 {milestones}
 {export_wasm}
-printf '@@ stage done\\n'
+printf '{mark} stage done\\n'
 """
 
 
-def prepare(work, config, name, trusted, submission, capture_wasm=False, *, scope=False):
+def prepare(work, config, name, trusted, submission, capture_wasm=False, *, mark, scope=False):
     target = config["targets"][name]
     for folder in ("spec", "proof", "trusted", "wat", "wasm"):
         (work / folder).mkdir()
@@ -499,7 +500,7 @@ def prepare(work, config, name, trusted, submission, capture_wasm=False, *, scop
     staged = [item for item in target["artifacts"]
               if Path(item["wat"]).is_relative_to(Path("targets") / name)
               or os.path.lexists(submission / item["wat"])]
-    (work / "run.sh").write_text(driver(config, target, capture_wasm, scope=scope, staged=staged))
+    (work / "run.sh").write_text(driver(config, target, capture_wasm, mark=mark, scope=scope, staged=staged))
     if scope:
         # An upstream contract can be registered before its first artifact exists.
         return
@@ -529,16 +530,17 @@ def run(work, image):
     return subprocess.run(["sh", str(work / "run.sh")], stdout=subprocess.PIPE)
 
 
-def parse_output(text):
+def parse_output(text, mark):
     """Split the driver's stdout into its marked parts. Assumption and
-    checker blocks belong to the milestone named before them."""
+    checker blocks belong to the milestone named before them. Lines without
+    this run's mark are content, whatever they say."""
     result = {"stage": None, "wasm_tools": None, "sha256": [], "wasm": [], "milestones": {}}
     block = None
     current = None
     lines = []
     for line in text.splitlines():
-        if line.startswith("@@ "):
-            marker = line[3:]
+        if line.startswith(mark + " "):
+            marker = line[len(mark) + 1:]
             if marker.startswith("milestone "):
                 current = {"open": False, "assumptions": None, "context": None}
                 result["milestones"][marker[10:]] = current
@@ -620,9 +622,10 @@ def check_target(config, name, trusted, submission, image, any_wasm_tools, allow
     scope = allow_scope and trusted == submission and scope_only(trusted, name, target)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        staged = prepare(work, config, name, trusted, submission, capture_wasm, scope=scope)
+        mark = "@@" + secrets.token_hex(16)
+        staged = prepare(work, config, name, trusted, submission, capture_wasm, mark=mark, scope=scope)
         process = run(work, image)
-    report = parse_output(process.stdout.decode(errors="replace"))
+    report = parse_output(process.stdout.decode(errors="replace"), mark)
     expected = config["wasm_tools"]
     if report["wasm_tools"] and not any_wasm_tools and report["wasm_tools"].split(" ")[:2] != ["wasm-tools", expected]:
         raise Rejected(f"Expected wasm-tools {expected}, found {report['wasm_tools']}")
