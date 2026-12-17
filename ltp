@@ -312,6 +312,12 @@ cmd_accept() (
     fi
     [ "$#" = 1 ] && [ "${1%%.*}" != "$1" ] || die "usage: ./ltp accept <target.milestone>"
     ref=$(verification_base)
+    if [ "$ref" != main ]; then
+        # Refresh the project branch even in single-branch clones. An unrelated
+        # fetch can overwrite FETCH_HEAD, so archive the specific tracking ref.
+        git -C "$root" fetch --quiet "${ref%/main}" "+refs/heads/main:refs/remotes/$ref"
+        ref="refs/remotes/$ref"
+    fi
     base=$(mktemp -d)
     trap 'rm -rf "$base"' EXIT
     git archive "$ref" > "$base/base.tar"

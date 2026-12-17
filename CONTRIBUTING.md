@@ -32,7 +32,7 @@ Model: <model>
 
 ## Replay
 
-Verification works without GitHub. In a checkout without `origin`, target inference and `./ltp accept` use local `main` as the base. Local checks do not reserve milestones or grant credit.
+With a GitHub remote, `./ltp accept` fetches the project’s current `main` before checking the proof. It uses `upstream` for a personal fork or `origin` for a direct clone. If the fetch fails, acceptance stops. In a checkout without `origin`, target inference and `./ltp accept` use local `main` as the base. Local checks do not reserve milestones or grant credit.
 
 Use Docker with linux/amd64 support, current stable Rust and Cargo for tests, and wasm-tools 1.252.0 for native replay. The checker image tag hashes [.github/proof-toolchain](.github/proof-toolchain/Dockerfile). The CLI can reuse a cached Left to Prove image with that tag, pull the project image or build locally. LTP_IMAGE selects an explicit local image.
 

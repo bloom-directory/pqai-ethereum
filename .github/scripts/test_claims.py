@@ -102,7 +102,11 @@ class ClaimCommandTests(unittest.TestCase):
         git = base / "git"
         git.write_text("""#!/bin/sh
 case "$3" in
-    fetch) exec "$REAL_GIT" fetch "$REMOTE" "main:refs/remotes/$UP/main" ;;
+    fetch)
+        [ "$5" = "$UP" ] || exit 1
+        refspec=$6
+        if [ "$refspec" = main ]; then refspec="main:refs/remotes/$UP/main"; fi
+        exec "$REAL_GIT" fetch "$REMOTE" "$refspec" ;;
     push) shift 6; exec "$REAL_GIT" push "$REMOTE" "$@" ;;
 esac
 exec "$REAL_GIT" "$@"
@@ -227,6 +231,39 @@ if __name__ == "__main__":
             self.assertFalse((remote / "ready").exists())
             self.call("./ltp", "submit")
             self.assertTrue((remote / "ready").exists())
+
+    def check_submit_against_current_main(self, owner):
+        self.stub_replay()
+        remote = self.hosted_setup(owner)
+        self.call("./ltp", "claim", "sample.size")
+        # Advance only the project's main, leaving the contributor checkout stale.
+        git = os.environ["REAL_GIT"]
+        other = remote.parent / "other"
+        self.call(git, "clone", str(remote), str(other))
+        checker = other / ".github/scripts/accept.py"
+        checker.write_text(checker.read_text().replace("Checking", "Current main checks"))
+        self.call(git, "-C", str(other), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                  "commit", "--no-gpg-sign", "-am", "Main moves on")
+        self.call(git, "-C", str(other), "push", "origin", "main")
+        with patch.dict(os.environ, PROVED="sample.size"):
+            output = self.call("./ltp", "submit", "--dry-run")
+            self.assertIn("Current main checks sample.size", output)
+            self.assertIn("Would push", output)
+        self.assertFalse((remote / "ready").exists())
+
+    def test_submit_checks_against_current_main_on_fork(self):
+        self.check_submit_against_current_main("alice")
+
+    def test_submit_checks_against_current_main_on_canonical_origin(self):
+        self.check_submit_against_current_main("bloom-directory")
+
+    def test_failed_refresh_stops_submission(self):
+        self.stub_replay()
+        remote = self.hosted_setup("alice")
+        self.call("./ltp", "claim", "sample.size")
+        with patch.dict(os.environ, PROVED="sample.size", UP="unavailable"):
+            self.assertNotIn("Checking", self.call("./ltp", "submit", ok=False))
+        self.assertFalse((remote / "ready").exists())
 
     def test_personal_fork_and_lost_claim(self):
         remote = self.hosted_setup("alice")
