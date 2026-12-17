@@ -78,7 +78,7 @@
         },
         {
           "id": "field-k.square",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "field-k.mul"
           ],
@@ -91,7 +91,7 @@
         },
         {
           "id": "field-k.inv",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "field-k.square"
           ],

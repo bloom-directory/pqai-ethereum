@@ -26,18 +26,21 @@ Proof. reflexivity. Qed.
 
 Definition word (x : I64.int) := VAL_num (VAL_int64 x).
 Definition signature := Tf [T_num T_i64; T_num T_i64] [T_num T_i64].
+Definition square_signature := Tf [T_num T_i64] [T_num T_i64].
 
 Definition exported_as (label : string) (m : module) i :=
   In (Build_module_export (list_byte_of_string label) (MED_func i)) (mod_exports m).
 
-Definition interface (label : string) (m : module) : Prop :=
+Definition interface_for ty (label : string) (m : module) : Prop :=
   mod_imports m = [] /\ mod_start m = None /\
   mod_mems m = [] /\ mod_globals m = [] /\ mod_tables m = [] /\
   mod_datas m = [] /\ mod_elems m = [] /\
   exists index fn,
     exported_as label m index /\
     lookup_N (mod_funcs m) index = Some fn /\
-    lookup_N (mod_types m) (modfunc_type fn) = Some signature.
+    lookup_N (mod_types m) (modfunc_type fn) = Some ty.
+
+Definition interface := interface_for signature.
 
 Section Calls.
 Context {hfc : host_function_class} {memory : BlockUpdateMemory}
@@ -66,6 +69,14 @@ Definition correct (label : string) (op : I64.int -> I64.int -> I64.int) (m : mo
   forall hs caller x y,
     finishes (hs, s, caller, v_to_e_list [word (op x y)])
              (hs, s, caller, v_to_e_list [word x; word y] ++ [AI_invoke a]).
+
+(* A unary invocation must compute the same reduced product as x times x. *)
+Definition square_correct (m : module) : Prop :=
+  (exists s inst a, linked "k_square" m s inst a) /\
+  forall s inst a, linked "k_square" m s inst a ->
+  forall hs caller x,
+    finishes (hs, s, caller, v_to_e_list [word (product x x)])
+             (hs, s, caller, v_to_e_list [word x] ++ [AI_invoke a]).
 End Calls.
 
 Definition implements (label : string) (op : I64.int -> I64.int -> I64.int) (bytes : list Byte.byte) : Prop :=
@@ -75,4 +86,9 @@ Definition implements (label : string) (op : I64.int -> I64.int -> I64.int) (byt
 
 Definition add := implements "k_add" sum.
 Definition mul := implements "k_mul" product.
-Definition accepted (bytes : list Byte.byte) := add bytes /\ mul bytes.
+Definition square (bytes : list Byte.byte) : Prop :=
+  exists m, run_parse_module bytes = Some m /\ interface_for square_signature "k_square" m /\
+    forall (hfc : host_function_class) (memory : BlockUpdateMemory)
+           (runtime : @host hfc memory), @square_correct hfc memory runtime m.
+
+Definition accepted (bytes : list Byte.byte) := add bytes /\ mul bytes /\ square bytes.
