@@ -258,7 +258,7 @@
       "milestones": [
         {
           "id": "protocol.parameters",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [],
           "symbols": [
             "TAG",
@@ -360,7 +360,7 @@
       "milestones": [
         {
           "id": "bytecode.shape",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "protocol.parameters"
           ],
@@ -832,7 +832,7 @@
       "milestones": [
         {
           "id": "whir.config",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "protocol.parameters"
           ],
@@ -987,7 +987,7 @@
       "milestones": [
         {
           "id": "verifier.abi",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "protocol.parameters",
             "field-e.codec"
