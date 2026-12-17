@@ -1,0 +1,21 @@
+schema = 1
+
+[[milestones]]
+id = "hash.halves"
+title = "Split a digest into two elements of E"
+summary = "Read four little-endian words and encode each consecutive pair with a zero top limb."
+statement = "halves"
+theorem = "halves_accepted"
+requires = ["field-e.codec"]
+artifacts = ["hash_bytes", "e_bytes"]
+recommended = true
+
+[milestones.export]
+name = "hash_halves"
+abi = "buffers"
+inputs = 1
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"
