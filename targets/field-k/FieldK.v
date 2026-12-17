@@ -41,6 +41,21 @@ Proof.
   - intros Hg Hb'. injection Hg as ->. injection Hb' as ->. congruence.
   - exact (IH n).
 Qed.
+
+Lemma linked_at ty label m s inst a index fn :
+  linked label m s inst a ->
+  (forall i, exported_as label m i -> i = index) ->
+  lookup_N (mod_funcs m) index = Some fn ->
+  lookup_N (mod_types m) (modfunc_type fn) = Some ty ->
+  lookup_N (s_funcs s) a = Some (FC_func_native ty inst fn).
+Proof.
+  intros (_ & Hfuncs & i & Hexport & Ha) Hunique Hfn Htype.
+  rewrite (Hunique i Hexport) in Ha. clear i Hexport Hunique.
+  unfold lookup_N in Hfn, Ha. revert Hfn Ha. generalize (N.to_nat index) as n.
+  induction Hfuncs as [| g b gs bs (found & Hty & Hb) _ IH]; intros [| n]; cbn; try discriminate.
+  - intros Hg Hb'. injection Hg as ->. injection Hb' as ->. congruence.
+  - exact (IH n).
+Qed.
 End Addition.
 
 (* Relate the fixed-width Wasm operations to the unbounded contract. *)
@@ -309,11 +324,40 @@ Proof.
   { change (result 64 x y = I64.repr (accumulate 64 (u x) (u y))). rewrite <- (result_exact 64 x y). symmetry. apply I64.repr_unsigned. }
   rewrite E. apply (returned _ (step _)). apply done.
 Qed.
+
+(* The square export has one argument. Copy it into the second local and
+   run the multiplication rounds, which compute product x x. *)
+Definition square_code := BI_local_get 0%N :: BI_local_set 1%N :: rounds 64.
+Definition square_function := Build_module_func 1%N [T_num T_i64] square_code.
+
+Lemma square_finishes hs s caller a inst x :
+  lookup_N (s_funcs s) a = Some (FC_func_native square_signature inst square_function) ->
+  finishes (hs, s, caller, v_to_e_list [word (product x x)])
+           (hs, s, caller, v_to_e_list [word x] ++ [AI_invoke a]).
+Proof.
+  intro Ha.
+  eapply (native_call _ (step _)) with (args := [word x])
+    (defaults := [VAL_num (bitzero T_i64)]);
+    [exact Ha | reflexivity | reflexivity |].
+  change (to_e_list square_code) with
+    (AI_basic (BI_local_get 0%N) :: AI_basic (BI_local_set 1%N) :: to_e_list (rounds 64)).
+  apply (local_get_code _ (step _) hs s caller _ [] 0%N (word x)); [reflexivity |].
+  apply (set_code _ hs s caller _ (regs inst x x) [] 1%N x);
+    [reflexivity | cbn; lia | reflexivity |].
+  rewrite <- (app_nil_r (to_e_list (rounds 64))).
+  apply (rounds_run _ hs s caller inst 64 [] x x []). intro f.
+  assert (E : result 64 x x = product x x).
+  { change (result 64 x x = I64.repr (accumulate 64 (u x) (u x))).
+    rewrite <- (result_exact 64 x x). symmetry. apply I64.repr_unsigned. }
+  rewrite E. apply (returned _ (step _)). apply done.
+Qed.
 End Multiplication.
 
-Definition k_module := Build_module [signature] [add_function; mul_function] [] [] [] [] [] None []
+Definition k_module := Build_module [signature; square_signature]
+  [add_function; mul_function; square_function] [] [] [] [] [] None []
   [Build_module_export (list_byte_of_string "k_add") (MED_func 0%N);
-   Build_module_export (list_byte_of_string "k_mul") (MED_func 1%N)].
+   Build_module_export (list_byte_of_string "k_mul") (MED_func 1%N);
+   Build_module_export (list_byte_of_string "k_square") (MED_func 2%N)].
 
 Lemma module_parses : run_parse_module k_bytes = Some k_module.
 Proof. vm_compute. reflexivity. Qed.
@@ -323,16 +367,18 @@ Proof.
   exists k_module. split; [exact module_parses |]. split.
   - repeat split. exists 0%N, add_function. repeat split. now left.
   - intros hfc memory runtime. split.
-    + pose (inst := Build_moduleinst [signature] [0%N; 1%N] [] [] [] [] [] []).
+    + pose (inst := Build_moduleinst [signature; square_signature] [0%N; 1%N; 2%N] [] [] [] [] [] []).
       exists (Build_store_record [FC_func_native signature inst add_function;
-        FC_func_native signature inst mul_function] [] [] [] [] []), inst, 0%N.
+        FC_func_native signature inst mul_function;
+        FC_func_native square_signature inst square_function] [] [] [] [] []), inst, 0%N.
       split; [reflexivity |]. split.
       * constructor; [exists signature; now split |].
-        constructor; [exists signature; now split | constructor].
+        constructor; [exists signature; now split |].
+        constructor; [exists square_signature; now split | constructor].
       * exists 0%N. split; [now left | reflexivity].
     + intros s inst a Hlinked hs caller x y. apply (add_finishes hs s caller a inst).
       apply (linked_function _ _ _ _ _ 0%N _ Hlinked); [| reflexivity | reflexivity].
-      intros i [H | [H | []]]; [now injection H as <- | discriminate].
+      intros i [H | [H | [H | []]]]; [now injection H as <- | discriminate | discriminate].
 Qed.
 
 Theorem mul_accepted : FieldKContract.mul k_bytes.
@@ -340,14 +386,35 @@ Proof.
   exists k_module. split; [exact module_parses |]. split.
   - repeat split. exists 1%N, mul_function. repeat split. now right; left.
   - intros hfc memory runtime. split.
-    + pose (inst := Build_moduleinst [signature] [0%N; 1%N] [] [] [] [] [] []).
+    + pose (inst := Build_moduleinst [signature; square_signature] [0%N; 1%N; 2%N] [] [] [] [] [] []).
       exists (Build_store_record [FC_func_native signature inst add_function;
-        FC_func_native signature inst mul_function] [] [] [] [] []), inst, 1%N.
+        FC_func_native signature inst mul_function;
+        FC_func_native square_signature inst square_function] [] [] [] [] []), inst, 1%N.
       split; [reflexivity |]. split.
       * constructor; [exists signature; now split |].
-        constructor; [exists signature; now split | constructor].
+        constructor; [exists signature; now split |].
+        constructor; [exists square_signature; now split | constructor].
       * exists 1%N. split; [now right; left | reflexivity].
     + intros s inst a Hlinked hs caller x y. apply (mul_finishes hs s caller a inst).
       apply (linked_function _ _ _ _ _ 1%N _ Hlinked); [| reflexivity | reflexivity].
-      intros i [H | [H | []]]; [discriminate | now injection H as <-].
+      intros i [H | [H | [H | []]]]; [discriminate | now injection H as <- | discriminate].
+Qed.
+
+Theorem square_accepted : FieldKContract.square k_bytes.
+Proof.
+  exists k_module. split; [exact module_parses |]. split.
+  - repeat split. exists 2%N, square_function. repeat split. now right; right; left.
+  - intros hfc memory runtime. split.
+    + pose (inst := Build_moduleinst [signature; square_signature] [0%N; 1%N; 2%N] [] [] [] [] [] []).
+      exists (Build_store_record [FC_func_native signature inst add_function;
+        FC_func_native signature inst mul_function;
+        FC_func_native square_signature inst square_function] [] [] [] [] []), inst, 2%N.
+      split; [reflexivity |]. split.
+      * constructor; [exists signature; now split |].
+        constructor; [exists signature; now split |].
+        constructor; [exists square_signature; now split | constructor].
+      * exists 2%N. split; [now right; right; left | reflexivity].
+    + intros s inst a Hlinked hs caller x. apply (square_finishes hs s caller a inst).
+      apply (linked_at _ _ _ _ _ _ 2%N _ Hlinked); [| reflexivity | reflexivity].
+      intros i [H | [H | [H | []]]]; [discriminate | discriminate | now injection H as <-].
 Qed.
