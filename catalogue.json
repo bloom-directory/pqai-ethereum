@@ -184,7 +184,7 @@
       "milestones": [
         {
           "id": "keccak.permute",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [],
           "symbols": [
             "keccak_f",
@@ -214,7 +214,7 @@
       "milestones": [
         {
           "id": "hash.digest",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "keccak.permute"
           ],

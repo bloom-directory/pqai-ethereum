@@ -1,0 +1,20 @@
+schema = 1
+
+[[milestones]]
+id = "keccak.permute"
+title = "Permute a Keccak-f[1600] state"
+summary = "Apply 24 rounds to 25 little-endian lanes and preserve all bytes outside the 200-byte result."
+statement = "permute"
+theorem = "permute_accepted"
+requires = []
+recommended = true
+
+[milestones.export]
+name = "keccak_permute"
+abi = "buffers"
+inputs = 1
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"
