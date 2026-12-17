@@ -418,7 +418,7 @@
       "milestones": [
         {
           "id": "transcript.cursor",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "field-e.codec"
           ],
