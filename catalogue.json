@@ -91,7 +91,7 @@
         },
         {
           "id": "field-k.inv",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "field-k.square"
           ],
