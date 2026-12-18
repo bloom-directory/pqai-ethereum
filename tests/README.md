@@ -24,6 +24,8 @@ Local runs assemble the working WAT. Pass `--module verifier=verifier.wasm` and 
 
 The execution inputs are `bytecode.bin` (little-endian u64 words), `public_input.bin` (32 bytes) and `proof.bin` from leanVM's `formal/Proofs/lean_vm/scripts/export-verifier-fixtures-rust.sh`. Each case compares program preparation and checked `verify_execution` through the full summary or rejection category. Lean compares acceptance only.
 
+If the Rust verifier rejects an honest fixture or accepts a mutation expected to fail, the harness saves the three inputs as tested in `tests/target/failures/rust/`. The accompanying `verdict.json` records the case name and the expected and actual verdicts. A later Rust verdict mismatch replaces these files.
+
 To include Lean, build `lake build leanvm-verify` in the pinned checkout's `formal/Proofs/lean_vm` and set `LEAN_VERIFY` to the absolute path of `.lake/build/bin/leanvm-verify`. Extended runs with Lean use upstream `scripts/fuzz-verifier.py` with seed 1 and 250 cases per fixture. Its batch interface sends the same structured and random mutations through the Rust harness and any linked Wasm candidate. Crashes and missing verdicts fail. For release, download the proof replay bundle from a successful full replay at HEAD and run
 
 ```sh
