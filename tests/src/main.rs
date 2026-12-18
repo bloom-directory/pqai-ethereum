@@ -103,6 +103,7 @@ fn main() -> Result<()> {
                 opts.replay = Some((dir, report));
             }
             "--cases" => {
+                ensure!(opts.corpus.is_none(), "duplicate --cases");
                 opts.corpus = Some(PathBuf::from(
                     args.next().context("missing cases directory")?,
                 ))
@@ -118,6 +119,13 @@ fn main() -> Result<()> {
             _ => bail!("unknown option {flag}"),
         }
     }
+    let all = opts.selection == "--all";
+    let run_execution =
+        all || opts.selection == "verifier" || opts.selection == "verifier.execution";
+    ensure!(
+        opts.corpus.is_none() || run_execution,
+        "--cases requires verifier, verifier.execution or --all"
+    );
     if opts.release {
         ensure!(
             opts.selection == "--all" && opts.replay.is_some(),
@@ -159,7 +167,6 @@ fn main() -> Result<()> {
         );
     }
     let selected = opts.selection.split('.').next().unwrap();
-    let all = opts.selection == "--all";
     let mut ran = false;
     let mut used = std::collections::BTreeSet::new();
     for id in deps.keys().filter(|id| all || *id == selected) {
@@ -179,9 +186,7 @@ fn main() -> Result<()> {
             cases::run(&opts, id, candidate.as_ref(), adapter(id))?;
             ran = true;
         }
-        if id == "verifier"
-            && (all || opts.selection == "verifier" || opts.selection == "verifier.execution")
-        {
+        if id == "verifier" && run_execution {
             let entry = candidate.as_ref().filter(|c| c.has("verify_execution"));
             ensure!(
                 entry.is_some()
