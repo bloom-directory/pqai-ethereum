@@ -214,7 +214,7 @@
       "milestones": [
         {
           "id": "hash.digest",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "keccak.permute"
           ],
@@ -496,7 +496,7 @@
       "milestones": [
         {
           "id": "merkle.hash",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "hash.digest"
           ],
