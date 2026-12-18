@@ -24,7 +24,7 @@ with rate 136 bytes and a 200-byte state initialized to zero.
 uses six unsigned i32 arguments under [Wasm ABI v1](../../tests/README.md#wasm-abi-v1).
 Import `env.memory` with minimum and maximum both 65536 pages and import
 `keccak.keccak_permute` with signature `(i32, i32, i32, i32, i32, i32) -> i32`.
-Additional function imports are permitted for later milestones in this target.
+Additional function imports from `keccak` or `field-e` are permitted for later milestones in this target.
 No private memory, start function, tables, globals, data or element segments
 are allowed.
 

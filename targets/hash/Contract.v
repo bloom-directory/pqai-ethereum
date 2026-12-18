@@ -82,30 +82,13 @@ Example digest_137 :
    0xa3; 0xa8; 0xe9; 0x9a; 0x73; 0xa3; 0xb1; 0xdb]%Z.
 Proof. vm_compute. reflexivity. Qed.
 
-Definition in_bounds (start len : I32.int) : Prop :=
-  (I32.unsigned start mod 8 = 0 /\ I32.unsigned start + I32.unsigned len <= 2^32)%Z.
-
-Definition disjoint (p m q n : I32.int) : Prop :=
-  (I32.unsigned m = 0 \/ I32.unsigned n = 0 \/
-   I32.unsigned p + I32.unsigned m <= I32.unsigned q \/
-   I32.unsigned q + I32.unsigned n <= I32.unsigned p)%Z.
-
 Definition regions (input input_len out out_len scratch scratch_len : I32.int) : Prop :=
-  in_bounds input input_len /\ in_bounds out out_len /\ in_bounds scratch scratch_len /\
-  disjoint input input_len out out_len /\
-  disjoint input input_len scratch scratch_len /\
-  disjoint out out_len scratch scratch_len.
-
-Definition i32 := T_num T_i32.
-Definition signature := Tf [i32; i32; i32; i32; i32; i32] [i32].
-Definition word (x : I32.int) := VAL_num (VAL_int32 x).
-Definition limits4G : memory_type := Build_limits 65536%N (Some 65536%N).
-
-Definition exported_as (label : string) (m : module) i :=
-  In (Build_module_export (list_byte_of_string label) (MED_func i)) (mod_exports m).
-
-Definition memory_import := Build_module_import
-  (list_byte_of_string "env") (list_byte_of_string "memory") (MID_mem limits4G).
+  KeccakContract.in_bounds input input_len /\
+  KeccakContract.in_bounds out out_len /\
+  KeccakContract.in_bounds scratch scratch_len /\
+  KeccakContract.disjoint input input_len out out_len /\
+  KeccakContract.disjoint input input_len scratch scratch_len /\
+  KeccakContract.disjoint out out_len scratch scratch_len.
 
 Definition is_memory (imp : module_import) : bool :=
   match imp_desc imp with
@@ -123,22 +106,22 @@ Definition function_imports (m : module) : list typeidx :=
 Definition keccak_permute_import ty := Build_module_import
   (list_byte_of_string "keccak") (list_byte_of_string "keccak_permute") (MID_func ty).
 
+Definition allowed_provider (mod_name : list Byte.byte) : Prop :=
+  mod_name = list_byte_of_string "keccak" \/ mod_name = list_byte_of_string "field-e".
+
 Definition interface_for (sig : function_type) (label : string) (m : module) : Prop :=
-  List.filter is_memory (mod_imports m) = [memory_import] /\
+  List.filter is_memory (mod_imports m) = [KeccakContract.memory_import] /\
   Forall (fun imp =>
-    imp = memory_import \/
-    exists ty fty, imp_desc imp = MID_func ty /\
-      lookup_N (mod_types m) ty = Some fty) (mod_imports m) /\
+    imp = KeccakContract.memory_import \/
+    (allowed_provider (imp_module imp) /\
+     exists ty fty, imp_desc imp = MID_func ty /\
+       lookup_N (mod_types m) ty = Some fty)) (mod_imports m) /\
   mod_start m = None /\ mod_mems m = [] /\ mod_globals m = [] /\
   mod_tables m = [] /\ mod_datas m = [] /\ mod_elems m = [] /\
-  exists i, exported_as label m i /\
-    exists ty,
-      ((i < N.of_nat (List.length (function_imports m)))%N /\
-       exists idx, lookup_N (function_imports m) i = Some idx /\
-         lookup_N (mod_types m) idx = Some sig /\ ty = sig) \/
-      (exists fn,
-         lookup_N (mod_funcs m) (i - N.of_nat (List.length (function_imports m))) = Some fn /\
-         lookup_N (mod_types m) (modfunc_type fn) = Some sig /\ ty = sig).
+  exists i fn, KeccakContract.exported_as label m i /\
+    (N.of_nat (List.length (function_imports m)) <= i)%N /\
+    lookup_N (mod_funcs m) (i - N.of_nat (List.length (function_imports m))) = Some fn /\
+    lookup_N (mod_types m) (modfunc_type fn) = Some sig.
 
 Section Calls.
 Context {hfc : host_function_class} {memory : BlockUpdateMemory}
@@ -160,8 +143,8 @@ Definition linked (label : string) (m : module) (s : store_record) (inst : modul
     (mod_funcs m) (skipn (List.length (function_imports m)) (inst_funcs inst)) /\
   inst_mems inst = [ma] /\
   (exists mem, lookup_N (s_mems s) ma = Some mem /\
-    meminst_type mem = limits4G /\ mem_length mem = (2^32)%N) /\
-  exists i, exported_as label m i /\ lookup_N (inst_funcs inst) i = Some a.
+    meminst_type mem = KeccakContract.limits4G /\ mem_length mem = (2^32)%N) /\
+  exists i, KeccakContract.exported_as label m i /\ lookup_N (inst_funcs inst) i = Some a.
 
 (* Resolve keccak.keccak_permute to a linked Keccak instance sharing the same memory. *)
 Definition digest_linked m km s inst a ma :=
@@ -213,34 +196,23 @@ Definition outcome (ma : memaddr) (input input_len out out_len scratch scratch_l
    result = I32.repr (Z.of_nat digest_bytes) /\
    written ma input input_len out scratch scratch_len s t).
 
-Definition state := (host_state * store_record * frame * list administrative_instruction)%type.
-
-Definition step (c c' : state) : Prop :=
-  let '(hs, s, f, es) := c in
-  let '(hs', s', f', es') := c' in
-  reduce hs s f es hs' s' f' es'.
-
-Inductive finishes (P : state -> Prop) : state -> Prop :=
-  | done c : P c -> finishes P c
-  | next c : (exists c', step c c') -> (forall c', step c c' -> finishes P c') -> finishes P c.
-
 Definition digest_correct m km :=
   (exists s inst a ma, digest_linked m km s inst a ma) /\
   forall s inst a ma, digest_linked m km s inst a ma ->
   forall hs caller input input_len out out_len scratch scratch_len,
-    finishes
+    KeccakContract.finishes
       (fun final => exists t result,
-        final = (hs, t, caller, v_to_e_list [word result]) /\
+        final = (hs, t, caller, v_to_e_list [KeccakContract.word result]) /\
         outcome ma input input_len out out_len scratch scratch_len s t result)
       (hs, s, caller,
-       v_to_e_list (List.map word [input; input_len; out; out_len; scratch; scratch_len]) ++
+       v_to_e_list (List.map KeccakContract.word [input; input_len; out; out_len; scratch; scratch_len]) ++
        [AI_invoke a]).
 End Calls.
 
 Definition digest (hash_bytes keccak_bytes : list Byte.byte) : Prop :=
   KeccakContract.permute keccak_bytes /\
   exists m km, run_parse_module hash_bytes = Some m /\ run_parse_module keccak_bytes = Some km /\
-    interface_for signature "hash_digest" m /\
+    interface_for KeccakContract.signature "hash_digest" m /\
     (exists ty, In (keccak_permute_import ty) (mod_imports m) /\
                 lookup_N (mod_types m) ty = Some KeccakContract.signature) /\
     forall (hfc : host_function_class) (memory : BlockUpdateMemory)
