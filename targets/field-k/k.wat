@@ -806,4 +806,73 @@
     i64.xor i64.xor i64.xor i64.xor i64.xor i64.xor i64.xor i64.xor
     i64.xor i64.xor i64.xor i64.xor i64.xor i64.xor i64.xor i64.xor
   )
+
+  ;; Start at x. Each of 62 steps maps a to a^2 * x, giving
+  ;; x^(2^63 - 1). The final square gives x^(2^64 - 2).
+  ;; Function 2 is k_square and function 1 is k_mul.
+  (func (export "k_inv") (param i64) (result i64)
+    local.get 0
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2  local.get 0  call 1
+    call 2)
 )
