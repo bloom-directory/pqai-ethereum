@@ -266,7 +266,7 @@ impl Candidate {
         export: &str,
         inputs: &[Vec<u8>],
         guards: Option<(Effects, usize)>,
-    ) -> Result<Vec<u8>> {
+    ) -> Result<(Vec<u8>, u64)> {
         let mut store = Store::new(&self.engine, ());
         let scalar = guards.is_none();
         store.set_fuel(if scalar { 10_000_000 } else { BUFFER_FUEL })?;
@@ -324,13 +324,16 @@ impl Candidate {
                 data[range.clone()].fill(0xa5);
             }
         }
+        let before = store.get_fuel()?;
         function.call(&mut store, &args, &mut result)?;
+        let used = before - store.get_fuel()?;
         if scalar {
-            return Ok(result[0]
+            let bytes = result[0]
                 .i64()
                 .context("expected i64")?
                 .to_le_bytes()
-                .to_vec());
+                .to_vec();
+            return Ok((bytes, used));
         }
         let length = result[0].i32().context("expected i32")?;
         ensure!(
@@ -357,6 +360,6 @@ impl Candidate {
             data[prev..output].iter().all(|&b| b == 0),
             "write into padding"
         );
-        Ok(data[output..output + length as usize].to_vec())
+        Ok((data[output..output + length as usize].to_vec(), used))
     }
 }

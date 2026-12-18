@@ -32,10 +32,10 @@ fn linked(entry: &str) -> Result<Candidate> {
 #[test]
 fn shared_last_byte_and_input_preservation() -> Result<()> {
     let inputs = vec![vec![42], vec![0; 32], vec![1]];
-    assert_eq!(
-        linked(ENTRY)?.call("verify_execution", &inputs, Some((abi::Effects::ABI, 1)))?,
-        [42]
-    );
+    let (output, used) =
+        linked(ENTRY)?.call("verify_execution", &inputs, Some((abi::Effects::ABI, 1)))?;
+    assert_eq!(output, [42]);
+    assert!(used > 0);
     let write = ENTRY.replace(
         "local.get 6",
         "local.get 0 i32.const 8 i32.store8 local.get 6",
@@ -77,10 +77,11 @@ fn scalar_signatures_exports_and_traps() -> Result<()> {
         )?)
     })?;
     let input = u64::MAX.to_le_bytes().to_vec();
-    assert_eq!(
-        candidate.call("id", std::slice::from_ref(&input), None)?,
-        input
-    );
+    let call = || candidate.call("id", std::slice::from_ref(&input), None);
+    let (output, used) = call()?;
+    assert_eq!(output, input);
+    assert!(used > 0);
+    assert_eq!(call()?.1, used);
     assert!(candidate.call("id", &[], None).is_err());
     assert!(candidate.call("fail", &[], None).is_err());
     assert!(candidate.validate_exports(&["id"].into(), true).is_err());
