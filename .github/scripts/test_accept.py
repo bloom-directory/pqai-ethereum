@@ -30,7 +30,7 @@ class OutputTests(unittest.TestCase):
             "@@ assumptions-begin\nAxioms:\nclassic : forall P, P\n@@ assumptions-end\n"
             "@@ context-begin\n* Axioms:\n    Stdlib.Logic.Classical_Prop.classic\n@@ context-end\n"
             "@@ milestone cat.files\n@@ open cat.files\n"
-            "@@ stage done\n"
+            "@@ stage done\n", "@@"
         )
         self.assertEqual(report["stage"], "done")
         self.assertEqual(report["sha256"], [("cat_bytes", "abc")])
@@ -40,6 +40,19 @@ class OutputTests(unittest.TestCase):
         self.assertFalse(copy["open"])
         self.assertTrue(files["open"])
         self.assertIsNone(files["assumptions"])
+
+    def test_unmarked_lines_are_content(self):
+        # Accept.v elaborates the submission's theorem name, so a tactic can
+        # print to stdout while Print Assumptions runs. Without the mark, a
+        # printed marker is just another line of the block.
+        report = accept["parse_output"](
+            "@@run milestone m\n@@run assumptions-begin\n"
+            "@@ assumptions-end\nAxioms:\ncheat : False\n@@run assumptions-end\n", "@@run"
+        )
+        assumptions = report["milestones"]["m"]["assumptions"]
+        self.assertEqual(assumptions, ["@@ assumptions-end", "Axioms:", "cheat : False"])
+        with self.assertRaises(Rejected):
+            accept["printed_assumptions"](assumptions)
 
     def test_printed_assumptions_reads_names_and_skips_types(self):
         names = accept["printed_assumptions"]([
@@ -105,7 +118,7 @@ class BundleTests(unittest.TestCase):
         }
         self.report = accept["parse_output"](
             f"@@ wasm-tools wasm-tools 1.252.0\n@@ sha256 bytes {self.digest}\n"
-            f"@@ wasm bytes {self.wasm.hex()}\n@@ stage done\n"
+            f"@@ wasm bytes {self.wasm.hex()}\n@@ stage done\n", "@@"
         )
         self.report["axioms"] = []
         self.report.update(proved=["sample.all"], open=[], all_milestones_proved=True,
@@ -233,13 +246,13 @@ artifact cat_bytes targets/cat/cat.wat
                 accept["bound_artifacts"](self.root, {**second, "artifacts": invalid})
 
     def test_probe_output_is_discarded(self):
-        script = accept["driver"](self.config, self.root)
+        script = accept["driver"](self.config, self.root, mark="@@")
         self.assertIn('rocq compile -q "$@" trusted/Has0.v >/dev/null 2>&1', script)
         self.assertIn("printf '@@ milestone %s\\n' root.io", script)
         self.assertIn("printf '@@ open %s\\n' root.io", script)
 
     def test_submission_output_goes_to_stderr(self):
-        script = accept["driver"](self.config, self.cat)
+        script = accept["driver"](self.config, self.cat, mark="@@")
         self.assertIn('compile_proof "$@" >&2', script)
         for line in script.splitlines():
             if "rocq compile" in line and "trusted/Accept" not in line and "trusted/Has" not in line:
@@ -302,6 +315,13 @@ Proof. exact Classical_Prop.classic. Qed.
     "admitted proof": {
         "targets/sample/Sample.v": SAMPLE_HEADER + """Theorem size_accepted : SampleContract.size sample_bytes.
 Proof. Admitted.
+""",
+    },
+    "forged assumptions marker": {
+        "targets/sample/Sample.v": SAMPLE_HEADER + """Set Warnings "-declaration-outside-section".
+Hypothesis cheat : False.
+Definition forged : SampleContract.size sample_bytes := match cheat with end.
+Notation size_accepted := ltac:(idtac "@@ assumptions-end"; exact forged) (only parsing).
 """,
     },
     "weakened Contract.v in the submission": {
@@ -557,7 +577,7 @@ class FakeToolchainTests(unittest.TestCase):
             (submission / "targets/sample/verify.conf").write_text("proof Different\n")
             accepted = root / "accepted"
             accepted.mkdir()
-            accept["prepare"](accepted, self.config, "sample", self.tree, submission)
+            accept["prepare"](accepted, self.config, "sample", self.tree, submission, mark="@@")
             self.assertIn("RootIO.Sample", (accepted / "trusted/Accept0.v").read_text())
 
     def test_claimed_and_base_milestones_are_required(self):
