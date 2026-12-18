@@ -29,8 +29,11 @@ A checked milestone can be accepted independently. A defined theorem that
 doesn't check rejects the submission.
 
 Markers carry a random mark chosen for each run. Accept.v elaborates the
-submission's theorem name, and a tactic there can print to stdout, but it
-can't know the mark, so it can't end a block or start one.
+submission's theorem name, and a tactic there can print to stdout, so
+lines without the mark are content. Rocq-Elpi, which the image includes,
+can read files and run commands, and the driver holds the mark, so a
+proof can't use Elpi or Hierarchy Builder, which runs on it, or declare an
+ML module.
 """
 
 import argparse
@@ -320,6 +323,11 @@ def rocq_code(text):
 # only a change to the proof could fix it.
 HEADLINE = re.compile(r"(?<![\w'.])(?:[A-Za-z_][\w']*\.)*accepted(?![\w'])")
 
+# Code that reads files or runs commands could learn this run's mark.
+# Hierarchy Builder's commands are Elpi programs, named HB.<command>.
+PLUGIN = re.compile(
+    r"(?<![\w'])(?:(?i:elpi)|Declare\s+ML\s+Module|From\s+HB|HB(?=\.\w))(?![\w'])")
+
 
 def proof_paths(submission, target):
     for folder in target["sources"]:
@@ -340,10 +348,15 @@ def proof_sources(submission, target):
         if path.name in sources:
             raise Rejected(f"{path}: another source folder has a file with this name")
         sources[path.name] = regular_file(path)
-        found = HEADLINE.search(rocq_code(path.read_text()))
+        code = rocq_code(path.read_text())
+        found = HEADLINE.search(code)
         if found:
             raise Rejected(f"{path}: mentions the headline {found.group(0)}; "
                            "prove each milestone's statement instead")
+        found = PLUGIN.search(code)
+        if found:
+            raise Rejected(f"{path}: uses {found.group(0)}; a proof can't use Elpi, "
+                           "Hierarchy Builder or ML modules")
     return sources
 
 

@@ -280,6 +280,32 @@ artifact cat_bytes targets/cat/cat.wat
             with self.assertRaisesRegex(Rejected, "another source folder"):
                 accept["proof_sources"](root, {"sources": ["a", "b"]})
 
+    def test_proofs_cannot_use_elpi_hierarchy_builder_or_ml_modules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "a").mkdir()
+            proof = root / "a" / "Root.v"
+            for text in ("From elpi Require Import elpi.", "Elpi Tactic t.", "Ltac go := elpi t.",
+                         "Require Import elpi.apps.derive.", 'Declare ML Module "pkg.plugin".',
+                         "Declare\n  ML Module (* x *) \"a\".", "From HB Require Import structures.",
+                         "Require Import HB.structures.", "HB.instance Definition _ := x."):
+                with self.subTest(text=text):
+                    proof.write_text(text)
+                    with self.assertRaisesRegex(Rejected, "can't use Elpi, Hierarchy Builder or ML modules"):
+                        accept["proof_sources"](root, {"sources": ["a"]})
+            for text in ("(* elpi *) Definition y := 1.", 'Definition s := "elpi".',
+                         "Lemma helpi : True.", "Definition elpis := 1.", "Declare Scope k_scope.",
+                         "intros HA HB. exact HB.", "destruct HB as [x y].", "Lemma HBx : True."):
+                with self.subTest(text=text):
+                    proof.write_text(text)
+                    self.assertEqual(list(accept["proof_sources"](root, {"sources": ["a"]})), ["Root.v"])
+
+    def test_current_proofs_use_no_plugins(self):
+        for path in sorted((REPO / "targets").glob("*/*.v")):
+            if path.name != "Contract.v":
+                with self.subTest(path=path):
+                    self.assertIsNone(accept["PLUGIN"].search(accept["rocq_code"](path.read_text())))
+
 
 SAMPLE_HEADER = """From Stdlib Require Import List.
 From PQAI Require Import ArtifactBytes.
