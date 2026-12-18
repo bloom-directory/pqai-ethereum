@@ -7,9 +7,18 @@ use verifier::K;
 pub const ADAPTER: Adapter = Adapter { reference, cases };
 
 fn reference(operation: &str, args: &[Vec<u8>]) -> Result<Vec<u8>> {
-    if operation == "field-k.square" {
+    if matches!(operation, "field-k.square" | "field-k.inv") {
         ensure!(args.len() == 1);
         let x = K(u64::from_le_bytes(args[0].as_slice().try_into()?));
+        if operation == "field-k.inv" {
+            let y = x.inv();
+            if x == K::ZERO {
+                ensure!(y == K::ZERO, "K::inv must map zero to zero");
+            } else {
+                ensure!(x * y == K::ONE, "K::inv failed the product check for {x:?}");
+            }
+            return Ok(y.to_bytes().to_vec());
+        }
         let square = x.square();
         ensure!(
             square == x * x,
@@ -88,8 +97,35 @@ fn square_cases(c: &mut Cases) -> Result<()> {
     c.seeded(|sample| vec![sample.bytes(0, 8)])
 }
 
+fn inv_cases(c: &mut Cases) -> Result<()> {
+    let input = |x: u64| vec![x.to_le_bytes().to_vec()];
+    let known = |x: u64| Known(x.to_le_bytes().to_vec());
+    c.example(Boundary, input(0), known(0))?;
+    c.example(Boundary, input(1), known(1))?;
+    // X times (X^63 + X^3 + X^2 + 1) reduces to 1.
+    let inverse_x = 0x8000_0000_0000_000d;
+    c.example(Positive, input(2), known(inverse_x))?;
+    c.example(Positive, input(inverse_x), known(2))?;
+    for (x, wrong) in [(0, 1_u64), (2, 0), (2, 2), (2, 4), (2, 0xd)] {
+        c.example(Negative, input(x), Forbidden(wrong.to_le_bytes().to_vec()))?;
+    }
+    for bit in 0..64 {
+        c.example(Generated, input(1 << bit), Upstream)?;
+    }
+    for x in [
+        u64::MAX,
+        0xaaaa_aaaa_aaaa_aaaa,
+        0x5555_5555_5555_5555,
+        0x8000_0000_0000_0001,
+    ] {
+        c.example(Boundary, input(x), Upstream)?;
+    }
+    c.seeded(|sample| vec![sample.bytes(0, 8)])
+}
+
 fn cases(id: &str, c: &mut Cases) -> Result<()> {
     match id {
+        "field-k.inv" => return inv_cases(c),
         "field-k.square" => return square_cases(c),
         "field-k.add" => {
             c.example(Boundary, pair(0, 0), Upstream)?;

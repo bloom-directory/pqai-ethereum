@@ -39,3 +39,16 @@ requires = ["field-k.mul"]
 name = "k_square"
 abi = "i64"
 inputs = 1
+
+[[milestones]]
+id = "field-k.inv"
+title = "Invert an element of K"
+summary = "Return zero for zero and the multiplicative inverse of every nonzero word."
+statement = "inv"
+theorem = "inv_accepted"
+requires = ["field-k.square"]
+
+[milestones.export]
+name = "k_inv"
+abi = "i64"
+inputs = 1

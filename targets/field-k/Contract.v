@@ -26,7 +26,18 @@ Proof. reflexivity. Qed.
 
 Definition word (x : I64.int) := VAL_num (VAL_int64 x).
 Definition signature := Tf [T_num T_i64; T_num T_i64] [T_num T_i64].
-Definition square_signature := Tf [T_num T_i64] [T_num T_i64].
+Definition unary_signature := Tf [T_num T_i64] [T_num T_i64].
+Definition square_signature := unary_signature.
+
+(* Zero maps to zero. A nonzero word must multiply by its result to one. *)
+Definition inverse_result (x y : I64.int) : Prop :=
+  if Z.eqb (I64.unsigned x) 0 then y = I64.zero
+  else product x y = I64.one.
+
+Example inverse_zero : inverse_result I64.zero I64.zero.
+Proof. reflexivity. Qed.
+Example inverse_x : inverse_result (I64.repr 2) (I64.repr 0x800000000000000d).
+Proof. vm_compute. reflexivity. Qed.
 
 Definition exported_as (label : string) (m : module) i :=
   In (Build_module_export (list_byte_of_string label) (MED_func i)) (mod_exports m).
@@ -77,6 +88,15 @@ Definition square_correct (m : module) : Prop :=
   forall hs caller x,
     finishes (hs, s, caller, v_to_e_list [word (product x x)])
              (hs, s, caller, v_to_e_list [word x] ++ [AI_invoke a]).
+
+(* Choose one result for the input before quantifying over executions. *)
+Definition inv_correct (m : module) : Prop :=
+  (exists s inst a, linked "k_inv" m s inst a) /\
+  forall x, exists y, inverse_result x y /\
+    forall s inst a, linked "k_inv" m s inst a ->
+    forall hs caller,
+      finishes (hs, s, caller, v_to_e_list [word y])
+               (hs, s, caller, v_to_e_list [word x] ++ [AI_invoke a]).
 End Calls.
 
 Definition implements (label : string) (op : I64.int -> I64.int -> I64.int) (bytes : list Byte.byte) : Prop :=
@@ -91,4 +111,10 @@ Definition square (bytes : list Byte.byte) : Prop :=
     forall (hfc : host_function_class) (memory : BlockUpdateMemory)
            (runtime : @host hfc memory), @square_correct hfc memory runtime m.
 
-Definition accepted (bytes : list Byte.byte) := add bytes /\ mul bytes /\ square bytes.
+Definition inv (bytes : list Byte.byte) : Prop :=
+  exists m, run_parse_module bytes = Some m /\ interface_for unary_signature "k_inv" m /\
+    forall (hfc : host_function_class) (memory : BlockUpdateMemory)
+           (runtime : @host hfc memory), @inv_correct hfc memory runtime m.
+
+Definition accepted (bytes : list Byte.byte) :=
+  add bytes /\ mul bytes /\ square bytes /\ inv bytes.
