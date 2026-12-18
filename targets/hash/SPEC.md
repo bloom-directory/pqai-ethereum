@@ -68,5 +68,9 @@ Run `./ltp scopes` and `./ltp test hash.digest`. The [adapter](adapter.rs)
 cross-checks the 11 pinned upstream Keccak-256 test vectors across block
 boundaries (lengths 0, 1, 127, 128, 135, 136, 137, 200, 271, 272 and 512)
 plus negative cases (empty digest, SHA3-256 `0x06` domain separation, reversed
-digest) and seeded inputs. The Rocq examples in [Contract.v](Contract.v) check
-lengths 0, 135, 136 and 137 directly by `vm_compute`.
+digest) and seeded inputs. Until
+[pull/47](https://github.com/bloom-directory/pqai-ethereum/pull/47)
+(maintenance PR re-exporting `keccak_hash` and `Digest`) merges, the adapter
+temporarily mirrors the sponge wrapper over upstream
+`components::reference::keccak_f`. The Rocq examples in [Contract.v](Contract.v) check lengths 0, 135, 136 and 137 directly
+by `vm_compute`.
