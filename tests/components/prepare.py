@@ -10,7 +10,7 @@ pin = json.loads((tests.parent / "catalogue.json").read_text())["upstream"]["com
 source = f"{pin}:crates/verifier/src"
 exports = b"""
 pub mod reference {
-    pub use crate::hash::keccak_f;
+    pub use crate::hash::{Digest, keccak_f, keccak_hash};
     pub use crate::transcript::Transcript;
 }
 """
