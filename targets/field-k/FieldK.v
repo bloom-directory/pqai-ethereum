@@ -184,15 +184,25 @@ Proof.
   rewrite <- product_result. apply (returned _ (step _)). apply done.
 Qed.
 
-(* Inversion keeps x in local 0 and the running power on the stack.
-   Each call consumes the whole stack and returns a single word. *)
-Fixpoint chain_code n :=
+(* The same addition chain as leanVM K::inv. Each join consumes one
+   stack word, squares it n times and multiplies by the saved word j. *)
+Fixpoint squares_code (n : nat) tail :=
   match n with
-  | O => [BI_call 2%N]
-  | S k => BI_call 2%N :: BI_local_get 0%N :: BI_call 1%N :: chain_code k
+  | O => tail
+  | S k => BI_call 2%N :: squares_code k tail
   end.
-Definition inv_code := BI_local_get 0%N :: chain_code 62.
-Definition inv_function := Build_module_func 1%N [] inv_code.
+Definition join_code n j tail :=
+  squares_code n (BI_local_get j :: BI_call 1%N :: tail).
+Definition save j tail := BI_local_set j :: BI_local_get j :: tail.
+Definition inv_code :=
+  BI_local_get 0%N ::
+  join_code 1 0%N (join_code 1 0%N (
+  save 1%N (join_code 3 1%N (
+  save 0%N (join_code 6 0%N (
+  save 2%N (join_code 12 2%N (
+  save 0%N (join_code 24 0%N (
+  join_code 12 2%N (join_code 3 1%N [BI_call 2%N]))))))))))).
+Definition inv_function := Build_module_func 1%N [T_num T_i64; T_num T_i64] inv_code.
 
 Section Inversion.
 Variable hs : host_state.
@@ -205,29 +215,29 @@ Hypothesis M : lookup_N (inst_funcs inst) 1%N = Some am.
 Hypothesis Sqr : lookup_N (inst_funcs inst) 2%N = Some asq.
 Hypothesis MF : lookup_N (s_funcs s) am = Some (FC_func_native signature inst mul_function).
 Hypothesis SF : lookup_N (s_funcs s) asq = Some (FC_func_native unary_signature inst square_function).
-Local Abbreviation outer := (Build_frame [word x] inst).
+Local Abbreviation outer locals := (Build_frame locals inst).
 
-Lemma multiply_inside goal a b tail :
-  finishes goal (running hs s caller outer (i64_value (product a b) :: tail)) ->
-  finishes goal (running hs s caller outer
+Lemma multiply_inside goal locals a b tail :
+  finishes goal (running hs s caller (outer locals) (i64_value (product a b) :: tail)) ->
+  finishes goal (running hs s caller (outer locals)
     (v_to_e_list [word a;word b] ++ AI_basic (BI_call 1%N) :: tail)).
 Proof.
   intro H. eapply begin_call with (args := [word a;word b]) (defaults := []);
     [exact M|exact MF|reflexivity|reflexivity|].
   rewrite <- (app_nil_r (to_e_list (rounds 64))).
-  apply (rounds_run hs s _ (nested_progress goal hs s caller outer 1 tail)
+  apply (rounds_run hs s _ (nested_progress goal hs s caller (outer locals) 1 tail)
     inst 64 [] a b []). intro f.
   rewrite <- product_result. apply (resume _ _ _ _ _ f [word (product a b)]); [reflexivity|exact H].
 Qed.
 
-Lemma square_inside goal a tail :
-  finishes goal (running hs s caller outer (i64_value (sq a) :: tail)) ->
-  finishes goal (running hs s caller outer
+Lemma square_inside goal locals a tail :
+  finishes goal (running hs s caller (outer locals) (i64_value (sq a) :: tail)) ->
+  finishes goal (running hs s caller (outer locals)
     (v_to_e_list [word a] ++ AI_basic (BI_call 2%N) :: tail)).
 Proof.
   intro H. eapply begin_call with (args := [word a]) (defaults := [word I64.zero]);
     [exact Sqr|exact SF|reflexivity|reflexivity|].
-  pose proof (nested_progress goal hs s caller outer 1 tail) as P.
+  pose proof (nested_progress goal hs s caller (outer locals) 1 tail) as P.
   change (to_e_list square_code) with
     (AI_basic (BI_local_get 0%N) :: AI_basic (BI_local_set 1%N) :: to_e_list (rounds 64)).
   apply (get_step hs s _ P _ [] 0%N (word a)); [reflexivity|].
@@ -237,17 +247,42 @@ Proof.
   rewrite <- product_result. apply (resume _ _ _ _ _ f [word (sq a)]); [reflexivity|exact H].
 Qed.
 
-Lemma chain_run goal n a :
-  finishes goal (running hs s caller outer [i64_value (sq (chain n x a))]) ->
-  finishes goal (running hs s caller outer (i64_value a :: to_e_list (chain_code n))).
+Lemma squares_run goal locals n a tail :
+  finishes goal (running hs s caller (outer locals) (i64_value (frob n a) :: to_e_list tail)) ->
+  finishes goal (running hs s caller (outer locals)
+    (i64_value a :: to_e_list (squares_code n tail))).
 Proof.
-  revert a. induction n as [|n IH]; intros a H.
-  - apply (square_inside _ a []). exact H.
-  - apply (square_inside _ a (AI_basic (BI_local_get 0%N) ::
-      AI_basic (BI_call 1%N) :: to_e_list (chain_code n))).
-    apply (local_get_code _ (step _) hs s caller outer [word (sq a)] 0%N (word x)); [reflexivity|].
-    apply (multiply_inside _ (sq a) x (to_e_list (chain_code n))).
-    apply IH. exact H.
+  revert a. induction n as [|n IH]; intros a H; [exact H|].
+  apply (square_inside _ locals a (to_e_list (squares_code n tail))). apply IH. exact H.
+Qed.
+
+(* Indices m and n count steps of the original recurrence, so the two
+   inputs are t(m+1) and t(n+1). The result is t(m+n+2). *)
+Lemma join_run goal locals m n j tail :
+  lookup_N locals j = Some (word (chain n x x)) ->
+  finishes goal (running hs s caller (outer locals)
+    (i64_value (chain (m + S n) x x) :: to_e_list tail)) ->
+  finishes goal (running hs s caller (outer locals)
+    (i64_value (chain m x x) :: to_e_list (join_code (S n) j tail))).
+Proof.
+  intros L H. unfold join_code. apply squares_run.
+  apply (local_get_code _ (step _) hs s caller (outer locals)
+    [word (frob (S n) (chain m x x))] j (word (chain n x x))); [exact L|].
+  apply (multiply_inside _ locals (frob (S n) (chain m x x)) (chain n x x) (to_e_list tail)).
+  rewrite join_powers. exact H.
+Qed.
+
+Lemma save_run goal locals updated j a tail :
+  N.to_nat j < List.length locals ->
+  (forall d, updated = seq.set_nth d locals (N.to_nat j) (word a)) ->
+  lookup_N updated j = Some (word a) ->
+  finishes goal (running hs s caller (outer updated) (i64_value a :: to_e_list tail)) ->
+  finishes goal (running hs s caller (outer locals) (i64_value a :: to_e_list (save j tail))).
+Proof.
+  intros B U L H.
+  apply (set_step hs s _ (outer_progress _ hs s caller) _ (outer updated) [] j a);
+    [reflexivity|exact B|exact U|].
+  apply (local_get_code _ (step _) hs s caller (outer updated) [] j (word a)); assumption.
 Qed.
 
 Lemma inv_finishes addr :
@@ -255,12 +290,27 @@ Lemma inv_finishes addr :
   finishes (hs,s,caller,v_to_e_list [word (inverse x)])
     (hs,s,caller,v_to_e_list [word x] ++ [AI_invoke addr]).
 Proof.
-  intro A. eapply (native_call _ (step _)) with (args := [word x]) (defaults := []);
-    [exact A|reflexivity|reflexivity|].
-  change (to_e_list inv_code) with (AI_basic (BI_local_get 0%N) :: to_e_list (chain_code 62)).
-  apply (local_get_code _ (step _) hs s caller outer [] 0%N (word x)); [reflexivity|].
-  apply (chain_run _ 62 x).
-  apply (returned _ (step _) hs s caller outer (word (inverse x))). apply done.
+  intro A. eapply (native_call _ (step _)) with (args := [word x])
+    (defaults := [word I64.zero; word I64.zero]); [exact A|reflexivity|reflexivity|].
+  apply (local_get_code _ (step _) hs s caller _ [] 0%N (word x)); [reflexivity|].
+  apply (join_run _ _ 0 0 0%N); [reflexivity|].
+  apply (join_run _ _ 1 0 0%N); [reflexivity|].
+  pose (t3 := word (chain 2 x x)).
+  apply (save_run _ _ [word x;t3;word I64.zero] 1%N); [cbn;lia|reflexivity|reflexivity|].
+  apply (join_run _ _ 2 2 1%N); [reflexivity|].
+  pose (t6 := word (chain 5 x x)).
+  apply (save_run _ _ [t6;t3;word I64.zero] 0%N); [cbn;lia|reflexivity|reflexivity|].
+  apply (join_run _ _ 5 5 0%N); [reflexivity|].
+  pose (t12 := word (chain 11 x x)).
+  apply (save_run _ _ [t6;t3;t12] 2%N); [cbn;lia|reflexivity|reflexivity|].
+  apply (join_run _ _ 11 11 2%N); [reflexivity|].
+  pose (t24 := word (chain 23 x x)).
+  apply (save_run _ _ [t24;t3;t12] 0%N); [cbn;lia|reflexivity|reflexivity|].
+  apply (join_run _ _ 23 23 0%N); [reflexivity|].
+  apply (join_run _ _ 47 11 2%N); [reflexivity|].
+  apply (join_run _ _ 59 2 1%N); [reflexivity|].
+  apply (square_inside _ _ (chain 62 x x) []).
+  apply (returned _ (step _) hs s caller _ (word (inverse x))). apply done.
 Qed.
 End Inversion.
 End Multiplication.

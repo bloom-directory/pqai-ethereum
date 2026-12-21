@@ -109,3 +109,27 @@ Proof.
     destruct (fixed _ B) as [Hz|Ho]; [|exact Ho].
     rewrite Hz, zero_mul in H. subst x. exfalso. apply Hx. reflexivity.
 Qed.
+
+(* In leanVM's addition chain t(k) = x^(2^k - 1). The old recurrence
+   provides the specification t(k+1) = chain k x x. A factor already
+   present in the accumulator is squared once per remaining step. *)
+Lemma chain_factor n x a b :
+  chain n x (a ⊗ b) = frob n a ⊗ chain n x b.
+Proof.
+  revert a b. induction n; intros; [reflexivity|].
+  cbn [chain frob]. rewrite sq_mul, assoc. apply IHn.
+Qed.
+
+Lemma chain_append n m x a :
+  chain n x (chain m x a) = chain (m + n) x a.
+Proof.
+  revert a. induction m; intro a; [reflexivity|].
+  cbn [chain Nat.add]. apply IHm.
+Qed.
+
+(* Join t(m+1) and t(n+1) with n+1 squarings and one multiplication. *)
+Lemma join_powers m n x :
+  frob (S n) (chain m x x) ⊗ chain n x x = chain (m + S n) x x.
+Proof.
+  rewrite <- chain_append. cbn [chain frob]. symmetry. apply chain_factor.
+Qed.
