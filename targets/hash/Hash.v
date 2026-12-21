@@ -10,37 +10,48 @@ From PQAI Require Import FieldEGuards FieldEMemory.
 From PQAI Require Import FieldE.
 From Specs Require Import HashContract.
 
-(* Reuse the codec's guard compiler and memory lemmas. Only the two
-   lengths change. Validate the complete regions before capacity. *)
-Definition hash_valid :=
-  let p := Get 0%N in let m := Get 1%N in
-  let q := Get 2%N in let n := Get 3%N in
-  let r := Get 4%N in let k := Get 5%N in
-  let v := Bin Eq m (Lit 32) in
-  let v := Bin Band v (fits p m) in
-  let v := Bin Band v (fits q n) in
-  let v := Bin Band v (fits r k) in
-  let v := Bin Band v (apart p m q n) in
-  let v := Bin Band v (apart p m r k) in
-  Bin Band v (apart q n r k).
-Definition hash_short := Bin Lt (Get 3%N) (Lit 48).
-Lemma hash_valid_ok p m q n r k :
-  decides (eval [p;m;q;n;r;k] hash_valid) (regions p m q n r k).
-Proof.
-  set (args := [p;m;q;n;r;k]).
-  pose proof (both _ _ _ _ (both _ _ _ _ (both _ _ _ _
-    (both _ _ _ _ (both _ _ _ _ (both _ _ _ _ (equal m (I32.repr 32))
-      (fits_ok args (Get 0%N) (Get 1%N))) (fits_ok args (Get 2%N) (Get 3%N)))
-      (fits_ok args (Get 4%N) (Get 5%N)))
-      (apart_ok args (Get 0%N) (Get 1%N) (Get 2%N) (Get 3%N)))
-      (apart_ok args (Get 0%N) (Get 1%N) (Get 4%N) (Get 5%N)))
-      (apart_ok args (Get 2%N) (Get 3%N) (Get 4%N) (Get 5%N))) as H.
-  change (I32.unsigned (I32.repr 32)) with 32%Z in H.
-  unfold decides, regions. unfold decides in H.
-  destruct H as [[E T]|[E T]]; [left|right]; split; try exact E;
-    unfold args in T; cbn [eval nth N.to_nat Pos.to_nat] in T; tauto.
-Qed.
+From PQAI Require Import HashSteps HashGuards.
 
+Definition add64 := BI_binop T_i64 (Binop_i BOI_add).
+Definition ule64 := BI_relop T_i64 (Relop_i (ROI_le SX_U)).
+Definition const64 n := BI_const_num (VAL_int64 (I64.repr n)).
+Definition const32 n := BI_const_num (VAL_int32 (I32.repr n)).
+Local Abbreviation get := BI_local_get.
+Local Abbreviation put := BI_local_set.
+
+Definition cache_ends :=
+  [get 0%N; extend; const64 32; add64; put 6%N;
+   get 2%N; extend; get 3%N; extend; add64; put 7%N;
+   get 4%N; extend; get 5%N; extend; add64; put 8%N].
+
+Definition layout_test :=
+  [const32 (-2);
+   get 1%N; const32 32; instr Eq;
+   get 0%N; get 2%N; instr Bor; get 4%N; instr Bor;
+   const32 7; instr Band; eqz32; instr Band;
+   get 6%N; const64 (2^32); ule64; instr Band;
+   get 7%N; const64 (2^32); ule64; instr Band;
+   get 8%N; const64 (2^32); ule64; instr Band;
+   get 3%N; eqz32;
+   get 6%N; get 2%N; extend; ule64; instr Bor;
+   get 7%N; get 0%N; extend; ule64; instr Bor; instr Band;
+   get 5%N; eqz32;
+   get 6%N; get 4%N; extend; ule64; instr Bor;
+   get 8%N; get 0%N; extend; ule64; instr Bor; instr Band;
+   get 3%N; eqz32; get 5%N; eqz32; instr Bor;
+   get 7%N; get 4%N; extend; ule64; instr Bor;
+   get 8%N; get 2%N; extend; ule64; instr Bor; instr Band;
+   eqz32].
+
+Definition checks := cache_ends ++ layout_test ++
+  [BI_br_if 0%N; BI_drop; const32 (-1); get 3%N; const32 48; instr Lt;
+   BI_br_if 0%N; BI_drop].
+
+Definition locals64 := [T_num T_i64; T_num T_i64; T_num T_i64].
+Definition defaults64 := [long I64.zero; long I64.zero; long I64.zero].
+Definition cached p l q n r k :=
+  [word p; word l; word q; word n; word r; word k;
+   long (stop_at p (I32.repr 32)); long (stop_at q n); long (stop_at r k)].
 Definition pad := BI_const_num (VAL_int64 I64.zero).
 Definition halves_body :=
   [BI_local_get 2%N; BI_local_get 0%N; read64 0%N;
@@ -54,7 +65,7 @@ Definition halves_body :=
    BI_const_num (VAL_int32 (I32.repr 48))].
 
 Definition halves_function :=
-  Build_module_func 0%N [] (guard (-2) (zero hash_valid) ++ guard (-1) hash_short ++ halves_body).
+  Build_module_func 0%N locals64 (checks ++ halves_body).
 Definition hash_module :=
   Build_module [signature] [halves_function] [] [] [] [] [] None [memory_import;codec_import 0%N]
     [Build_module_export (list_byte_of_string "hash_halves") (MED_func 1%N)].
@@ -203,6 +214,101 @@ Proof.
   intro Hstop. apply done; [exact (Hgoal t W)|exact Hstop].
 Qed.
 
+(* Execute the straight-line predicate using a symbolic stack, top first.
+   Each step uses the all-successor lemma for the given instruction. *)
+Ltac predicates hs s caller inner locals code stack :=
+  lazymatch code with
+  | [] => idtac
+  | const32 ?n :: ?rest =>
+      predicates hs s caller inner locals rest (word (I32.repr n) :: stack)
+  | const64 ?n :: ?rest =>
+      predicates hs s caller inner locals rest (long (I64.repr n) :: stack)
+  | BI_local_get ?j :: ?rest =>
+      let v := eval cbv [nth N.to_nat Pos.to_nat Pos.iter_op Nat.add] in
+        (nth (N.to_nat j) locals (word I32.zero)) in
+      let vs := eval cbv [rev app] in (rev stack) in
+      apply (local_get_code _ (step _) hs s caller inner vs j v); [reflexivity|];
+      predicates hs s caller inner locals rest (v :: stack)
+  | eqz32 :: ?rest =>
+      lazymatch stack with
+      | word ?x :: ?st =>
+        let vs := eval cbv [rev app] in (rev st) in
+        apply (unary_code _ hs s caller inner vs IsZero x);
+        predicates hs s caller inner locals rest (word (iszero x) :: st)
+      end
+  | extend :: ?rest =>
+      lazymatch stack with
+      | word ?x :: ?st =>
+        let vs := eval cbv [rev app] in (rev st) in
+        apply (unary_code _ hs s caller inner vs Widen x);
+        predicates hs s caller inner locals rest (long (wasm_extend_u x) :: st)
+      end
+  | instr ?op :: ?rest =>
+      lazymatch stack with
+      | word ?y :: word ?x :: ?st =>
+        let vs := eval cbv [rev app] in (rev st) in
+        apply (calc_code _ hs s caller inner vs x y op);
+        predicates hs s caller inner locals rest (word (calc op x y) :: st)
+      end
+  | ule64 :: ?rest =>
+      lazymatch stack with
+      | long ?y :: long ?x :: ?st =>
+        let vs := eval cbv [rev app] in (rev st) in
+        apply (rel64_code _ hs s caller inner vs x y (ROI_le SX_U));
+        predicates hs s caller inner locals rest (word (le64 x y) :: st)
+      end
+  end.
+
+Lemma test_run goal hs s caller inst p l q n r k tail :
+  let inner := Build_frame (cached p l q n r k) inst in
+  finishes goal (running hs s caller inner
+    (i32_value (I32.repr (-2)) :: i32_value (iszero (valid_word p l q n r k)) :: tail)) ->
+  finishes goal (running hs s caller inner (to_e_list layout_test ++ tail)).
+Proof.
+  intros inner H.
+  let code := eval unfold layout_test in layout_test in
+  let locals := eval unfold cached in (cached p l q n r k) in
+  predicates hs s caller inner locals code (@nil value).
+  exact H.
+Qed.
+
+Lemma cache_run goal hs s caller inst p l q n r k tail :
+  finishes goal (running hs s caller (Build_frame (cached p l q n r k) inst) tail) ->
+  finishes goal (running hs s caller (Build_frame
+   ([word p;word l;word q;word n;word r;word k] ++ defaults64) inst)
+   (to_e_list cache_ends ++ tail)).
+Proof.
+  intro H.
+  pose (frame3 := fun a b c => Build_frame
+    [word p;word l;word q;word n;word r;word k;long a;long b;long c] inst).
+  pose (pe := stop_at p (I32.repr 32)).
+  pose (qe := stop_at q n).
+  pose (re := stop_at r k).
+  apply (local_get_code _ (step _) hs s caller _ [] 0%N (word p)); [reflexivity|].
+  apply (unary_code _ hs s caller _ [] Widen p).
+  apply (binop_i64_code _ (step _) hs s caller _ [] (wasm_extend_u p) (I64.repr 32) BOI_add pe);
+    [reflexivity|].
+  apply (set_code _ hs s caller _ (frame3 pe I64.zero I64.zero) [] 6%N pe);
+    [reflexivity|cbn;lia|reflexivity|].
+  apply (local_get_code _ (step _) hs s caller _ [] 2%N (word q)); [reflexivity|].
+  apply (unary_code _ hs s caller _ [] Widen q).
+  apply (local_get_code _ (step _) hs s caller _ [long (wasm_extend_u q)] 3%N (word n)); [reflexivity|].
+  apply (unary_code _ hs s caller _ [long (wasm_extend_u q)] Widen n).
+  apply (binop_i64_code _ (step _) hs s caller _ [] (wasm_extend_u q) (wasm_extend_u n) BOI_add qe);
+    [reflexivity|].
+  apply (set_code _ hs s caller _ (frame3 pe qe I64.zero) [] 7%N qe);
+    [reflexivity|cbn;lia|reflexivity|].
+  apply (local_get_code _ (step _) hs s caller _ [] 4%N (word r)); [reflexivity|].
+  apply (unary_code _ hs s caller _ [] Widen r).
+  apply (local_get_code _ (step _) hs s caller _ [long (wasm_extend_u r)] 5%N (word k)); [reflexivity|].
+  apply (unary_code _ hs s caller _ [long (wasm_extend_u r)] Widen k).
+  apply (binop_i64_code _ (step _) hs s caller _ [] (wasm_extend_u r) (wasm_extend_u k) BOI_add re);
+    [reflexivity|].
+  apply (set_code _ hs s caller _ (frame3 pe qe re) [] 8%N re);
+    [reflexivity|cbn;lia|reflexivity|].
+  exact H.
+Qed.
+
 Lemma halves_run hs s caller a inst ma m p l q n r k :
   lookup_N (s_funcs s) a = Some (FC_func_native signature inst halves_function) ->
   inst_mems inst = [ma] -> lookup_N (s_mems s) ma = Some m ->
@@ -215,31 +321,32 @@ Lemma halves_run hs s caller a inst ma m p l q n r k :
 Proof.
   intros Ha Mi Ms Ml.
   eapply (native_call _ (step _)) with
-    (args := [word p;word l;word q;word n;word r;word k]) (defaults := []);
+    (args := [word p;word l;word q;word n;word r;word k]) (defaults := defaults64);
     [exact Ha|reflexivity|reflexivity|].
-  apply (guard_run _ hs s caller _ [p;l;q;n;r;k] (-2) (zero hash_valid) _
-     (~ regions p l q n r k) (regions p l q n r k)).
-  - reflexivity.
-  - vm_compute. repeat split; lia.
-  - change ((calc Eq (eval [p;l;q;n;r;k] hash_valid) I32.zero = I32.one /\ ~ regions p l q n r k) \/
-           (calc Eq (eval [p;l;q;n;r;k] hash_valid) I32.zero = I32.zero /\ regions p l q n r k)).
-    destruct (hash_valid_ok p l q n r k) as [[E V]|[E V]]; rewrite E; [right|left]; now split.
-  - intro H. exists s,(I32.repr (-2)). split; [reflexivity|]. left. auto.
-  - intro V.
-    apply (guard_run _ hs s caller _ [p;l;q;n;r;k] (-1) hash_short _
-      (I32.unsigned n < 48)%Z (48 <= I32.unsigned n)%Z).
-    + reflexivity.
-    + vm_compute. repeat split; lia.
-    + destruct (less n (I32.repr 48)) as [[E H]|[E H]];
-        change (I32.unsigned (I32.repr 48)) with 48%Z in H;
-        [left|right]; split; try exact E; lia.
-    + intro H. exists s,(I32.repr (-1)). split; [reflexivity|]. right; left. auto.
-    + intro H. apply (halves_body_run _ hs s caller _ p q ma m);
+  pose (tail := to_e_list ([BI_br_if 0%N; BI_drop; const32 (-1); get 3%N;
+    const32 48; instr Lt; BI_br_if 0%N; BI_drop] ++ halves_body)).
+  change (to_e_list (checks ++ halves_body)) with
+    (to_e_list cache_ends ++ (to_e_list layout_test ++ tail)).
+  apply (cache_run _ hs s caller inst p l q n r k).
+  apply (test_run _ hs s caller inst p l q n r k).
+  destruct (hash_valid_ok p l q n r k) as [[E V]|[E Bad]]; rewrite E.
+  - apply (branch_code _ hs s caller _ (I32.repr (-2)) false). apply drop_code.
+    apply (local_get_code _ (step _) hs s caller _ [word (I32.repr (-1))] 3%N (word n)); [reflexivity|].
+    apply (calc_code _ hs s caller _ [word (I32.repr (-1))] n (I32.repr 48) Lt).
+    destruct (less n (I32.repr 48)) as [[L H]|[L H]]; rewrite L;
+      change (I32.unsigned (I32.repr 48)) with 48%Z in H.
+    + apply (branch_code _ hs s caller _ (I32.repr (-1)) true). apply branch_result.
+      exists s,(I32.repr (-1)). split; [reflexivity|]. right; left. auto.
+    + apply (branch_code _ hs s caller _ (I32.repr (-1)) false). apply drop_code.
+      assert (Cap : (48 <= I32.unsigned n)%Z) by lia.
+      apply (halves_body_run _ hs s caller _ p q ma m);
         [reflexivity|reflexivity|exact Mi|exact Ms| | |].
-      * destruct V as (L & [_ P] & _). unfold offset. rewrite Ml. lia.
+      * destruct V as (L' & [_ P] & _). unfold offset. rewrite Ml. lia.
       * destruct V as (_ & _ & [_ Q] & _). unfold offset. rewrite Ml. lia.
       * intros t W. exists t,(I32.repr 48). split; [reflexivity|].
         right; right. auto.
+  - apply (branch_code _ hs s caller _ (I32.repr (-2)) true). apply branch_result.
+    exists s,(I32.repr (-2)). split; [reflexivity|]. left. auto.
 Qed.
 End Run.
 

@@ -3,48 +3,30 @@
   (import "field-e" "e_codec" (func (param i32 i32 i32 i32 i32 i32) (result i32)))
   (func (export "hash_halves")
     (param i32 i32 i32 i32 i32 i32) (result i32)
-    ;; Keep the error code below the condition for br_if to the function.
+    ;; Locals 6, 7 and 8 cache exclusive ends in i64 so 4 GiB fits.
+    (local i64 i64 i64)
+    local.get 0 i64.extend_i32_u i64.const 32 i64.add local.set 6
+    local.get 2 i64.extend_i32_u local.get 3 i64.extend_i32_u i64.add local.set 7
+    local.get 4 i64.extend_i32_u local.get 5 i64.extend_i32_u i64.add local.set 8
     i32.const -2
     local.get 1 i32.const 32 i32.eq
-
-    ;; Each start is aligned. For nonempty ranges -len is 2^32 - len,
-    ;; so a region ending at exactly 2^32 is valid without adding in i32.
-    local.get 0 i32.const 7 i32.and i32.const 0 i32.eq
-    local.get 1 i32.const 0 i32.eq
-    local.get 0 i32.const 0 local.get 1 i32.sub i32.le_u
-    i32.or i32.and i32.and
-    local.get 2 i32.const 7 i32.and i32.const 0 i32.eq
-    local.get 3 i32.const 0 i32.eq
-    local.get 2 i32.const 0 local.get 3 i32.sub i32.le_u
-    i32.or i32.and i32.and
-    local.get 4 i32.const 7 i32.and i32.const 0 i32.eq
-    local.get 5 i32.const 0 i32.eq
-    local.get 4 i32.const 0 local.get 5 i32.sub i32.le_u
-    i32.or i32.and i32.and
-
-    ;; Empty ranges are disjoint. Otherwise compare the length of the
-    ;; earlier range with the distance between starts, in either order.
-    local.get 1 i32.const 0 i32.eq local.get 3 i32.const 0 i32.eq i32.or
-    local.get 0 local.get 2 i32.le_u
-    local.get 1 local.get 2 local.get 0 i32.sub i32.le_u i32.and i32.or
-    local.get 2 local.get 0 i32.le_u
-    local.get 3 local.get 0 local.get 2 i32.sub i32.le_u i32.and i32.or
-    i32.and
-    local.get 1 i32.const 0 i32.eq local.get 5 i32.const 0 i32.eq i32.or
-    local.get 0 local.get 4 i32.le_u
-    local.get 1 local.get 4 local.get 0 i32.sub i32.le_u i32.and i32.or
-    local.get 4 local.get 0 i32.le_u
-    local.get 5 local.get 0 local.get 4 i32.sub i32.le_u i32.and i32.or
-    i32.and
-    local.get 3 i32.const 0 i32.eq local.get 5 i32.const 0 i32.eq i32.or
-    local.get 2 local.get 4 i32.le_u
-    local.get 3 local.get 4 local.get 2 i32.sub i32.le_u i32.and i32.or
-    local.get 4 local.get 2 i32.le_u
-    local.get 5 local.get 2 local.get 4 i32.sub i32.le_u i32.and i32.or
-    i32.and
-    i32.const 0 i32.eq br_if 0
+    ;; The low three bits of all starts must vanish together.
+    local.get 0 local.get 2 i32.or local.get 4 i32.or i32.const 7 i32.and i32.eqz i32.and
+    local.get 6 i64.const 4294967296 i64.le_u i32.and
+    local.get 7 i64.const 4294967296 i64.le_u i32.and
+    local.get 8 i64.const 4294967296 i64.le_u i32.and
+    ;; Empty ranges never overlap. A valid input is always 32 bytes.
+    local.get 3 i32.eqz
+    local.get 6 local.get 2 i64.extend_i32_u i64.le_u i32.or
+    local.get 7 local.get 0 i64.extend_i32_u i64.le_u i32.or i32.and
+    local.get 5 i32.eqz
+    local.get 6 local.get 4 i64.extend_i32_u i64.le_u i32.or
+    local.get 8 local.get 0 i64.extend_i32_u i64.le_u i32.or i32.and
+    local.get 3 i32.eqz local.get 5 i32.eqz i32.or
+    local.get 7 local.get 4 i64.extend_i32_u i64.le_u i32.or
+    local.get 8 local.get 2 i64.extend_i32_u i64.le_u i32.or i32.and
+    i32.eqz br_if 0
     drop
-
     ;; Only a valid layout may return the short-output error.
     i32.const -1
     local.get 3 i32.const 48 i32.lt_u br_if 0
