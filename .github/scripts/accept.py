@@ -293,8 +293,13 @@ def regular_file(path):
 def rocq_code(text):
     """The text with each Rocq comment, which can nest, and each string
     literal replaced by a space. As in Rocq, they keep the tokens on either
-    side apart, and a string inside a comment can't end the comment."""
-    out, depth, i, in_string = [], 0, 0, False
+    side apart, and a string inside a comment can't end the comment.
+
+    Rocq opens a comment or string only where a token starts. A proof's own
+    notation can make (* or " part of a symbol, as in "x +(* y", so outside
+    comments each must follow a space, the start of the file, or the end of
+    another comment or string."""
+    out, depth, i, in_string, start = [], 0, 0, False, 0
     while i < len(text):
         if in_string:
             if text[i] == '"':
@@ -302,20 +307,25 @@ def rocq_code(text):
                     i += 2
                     continue
                 in_string = False
+                start = i + 1
             i += 1
-        elif text[i] == '"':
-            in_string = True
+        elif text[i] == '"' or text.startswith("(*", i):
             if not depth:
+                if i != start and not text[i - 1].isspace():
+                    line = text.count("\n", 0, i) + 1
+                    raise Rejected(f"line {line}: put a space before this (* or \" "
+                                   "so a notation symbol can't hide it")
                 out.append(" ")
-            i += 1
-        elif text.startswith("(*", i):
-            if not depth:
-                out.append(" ")
-            depth += 1
-            i += 2
+            if text[i] == '"':
+                in_string = True
+                i += 1
+            else:
+                depth += 1
+                i += 2
         elif depth and text.startswith("*)", i):
             depth -= 1
             i += 2
+            start = i
         else:
             if not depth:
                 out.append(text[i])
@@ -326,12 +336,16 @@ def rocq_code(text):
 # A proof states only milestone theorems. A theorem about a headline,
 # `accepted`, would break when a scope pull request adds a milestone, and
 # only a change to the proof could fix it.
-HEADLINE = re.compile(r"(?<![\w'.])(?:[A-Za-z_][\w']*\.)*accepted(?![\w'])")
+HEADLINE = re.compile(r"(?:(?<![\w'.])|(?<=\d))(?:[A-Za-z_][\w']*\s*\.)*accepted(?![\w'])")
 
 # Code that reads files or runs commands could learn this run's mark.
 # Hierarchy Builder's commands are Elpi programs, named HB.<command>.
+# Rocq reads Nat .add as Nat.add and 1elpi as 1 elpi, and ident:{{ ... }}
+# is a quotation, whose text it reads raw.
 PLUGIN = re.compile(
-    r"(?<![\w'])(?:(?i:elpi)|Declare\s+ML\s+Module|From\s+HB|HB(?=\.\w))(?![\w'])")
+    r"(?:(?<![\w'])|(?<=\d))"
+    r"(?:(?i:elpi)|Declare\s+ML\s+Module|From\s+HB|HB(?=\s*\.[A-Za-z_]))(?![\w'])"
+    r"|:\{\{")
 
 
 def proof_paths(submission, target):
@@ -353,7 +367,10 @@ def proof_sources(submission, target):
         if path.name in sources:
             raise Rejected(f"{path}: another source folder has a file with this name")
         sources[path.name] = regular_file(path)
-        code = rocq_code(path.read_text())
+        try:
+            code = rocq_code(path.read_text())
+        except Rejected as error:
+            raise Rejected(f"{path}: {error}") from None
         found = HEADLINE.search(code)
         if found:
             raise Rejected(f"{path}: mentions the headline {found.group(0)}; "
