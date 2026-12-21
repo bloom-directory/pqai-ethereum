@@ -182,7 +182,8 @@ artifact cat_bytes targets/cat/cat.wat
     def test_proofs_cannot_mention_a_headline(self):
         found = lambda text: bool(accept["HEADLINE"].search(accept["rocq_code"](text)))
         for text in ("Theorem x : CatContract.accepted a b.", "apply accepted.",
-                     "exact RootContract.accepted.", 'Definition q := "a""b" ++ accepted.'):
+                     "exact RootContract.accepted.", 'Definition q := "a""b" ++ accepted.',
+                     "exact(**)accepted."):
             with self.subTest(text=text):
                 self.assertTrue(found(text))
         for text in ("Theorem copy_accepted : CatContract.copy a b.", "Lemma accepted_ok : True.",
@@ -288,7 +289,12 @@ artifact cat_bytes targets/cat/cat.wat
             for text in ("From elpi Require Import elpi.", "Elpi Tactic t.", "Ltac go := elpi t.",
                          "Require Import elpi.apps.derive.", 'Declare ML Module "pkg.plugin".',
                          "Declare\n  ML Module (* x *) \"a\".", "From HB Require Import structures.",
-                         "Require Import HB.structures.", "HB.instance Definition _ := x."):
+                         "Require Import HB.structures.", "HB.instance Definition _ := x.",
+                         # Rocq reads a comment as a space, so it can't join two tokens.
+                         "Elpi(**)Tactic t.", "Elpi(**)Accumulate lp:{{ }}.",
+                         "From(**)elpi(**)Require Import(**)elpi(**).",
+                         'Declare(**)ML Module "rocq-elpi.elpi".',
+                         "From(**)HB Require Import structures.", "Ltac go := do 1(**)elpi t."):
                 with self.subTest(text=text):
                     proof.write_text(text)
                     with self.assertRaisesRegex(Rejected, "can't use Elpi, Hierarchy Builder or ML modules"):

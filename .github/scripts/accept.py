@@ -291,8 +291,9 @@ def regular_file(path):
 
 
 def rocq_code(text):
-    """The text with Rocq comments, which nest, and string literals blanked.
-    As in Rocq, a string inside a comment can't end the comment."""
+    """The text with each Rocq comment, which can nest, and each string
+    literal replaced by a space. As in Rocq, they keep the tokens on either
+    side apart, and a string inside a comment can't end the comment."""
     out, depth, i, in_string = [], 0, 0, False
     while i < len(text):
         if in_string:
@@ -304,8 +305,12 @@ def rocq_code(text):
             i += 1
         elif text[i] == '"':
             in_string = True
+            if not depth:
+                out.append(" ")
             i += 1
         elif text.startswith("(*", i):
+            if not depth:
+                out.append(" ")
             depth += 1
             i += 2
         elif depth and text.startswith("*)", i):
