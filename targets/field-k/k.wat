@@ -807,72 +807,44 @@
     i64.xor i64.xor i64.xor i64.xor i64.xor i64.xor i64.xor i64.xor
   )
 
-  ;; Start at x. Each of 62 steps maps a to a^2 * x, giving
-  ;; x^(2^63 - 1). The final square gives x^(2^64 - 2).
-  ;; Function 2 is k_square and function 1 is k_mul.
-  (func (export "k_inv") (param i64) (result i64)
+  ;; leanVM's addition chain for t(k) = x^(2^k - 1).
+  ;; Function 2 squares and function 1 multiplies. Save t3 and t12
+  ;; in locals 1 and 2. Reuse local 0 for t6 and t24 after x dies.
+  (func (export "k_inv") (param i64) (result i64) (local i64 i64)
     local.get 0
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
-    call 2  local.get 0  call 1
+    ;; t2 = t1^(2^1) * t1
+    call 2
+    local.get 0  call 1
+    ;; t3 = t2^(2^1) * t1
+    call 2
+    local.get 0  call 1
+    ;; t6 = t3^(2^3) * t3
+    local.set 1  local.get 1
+    call 2  call 2  call 2
+    local.get 1  call 1
+    ;; t12 = t6^(2^6) * t6
+    local.set 0  local.get 0
+    call 2  call 2  call 2  call 2  call 2  call 2
+    local.get 0  call 1
+    ;; t24 = t12^(2^12) * t12
+    local.set 2  local.get 2
+    call 2  call 2  call 2  call 2  call 2  call 2
+    call 2  call 2  call 2  call 2  call 2  call 2
+    local.get 2  call 1
+    ;; t48 = t24^(2^24) * t24
+    local.set 0  local.get 0
+    call 2  call 2  call 2  call 2  call 2  call 2
+    call 2  call 2  call 2  call 2  call 2  call 2
+    call 2  call 2  call 2  call 2  call 2  call 2
+    call 2  call 2  call 2  call 2  call 2  call 2
+    local.get 0  call 1
+    ;; t60 = t48^(2^12) * t12
+    call 2  call 2  call 2  call 2  call 2  call 2
+    call 2  call 2  call 2  call 2  call 2  call 2
+    local.get 2  call 1
+    ;; t63 = t60^(2^3) * t3
+    call 2  call 2  call 2
+    local.get 1  call 1
+    ;; t63 squared gives x^(2^64 - 2), including zero.
     call 2)
 )
