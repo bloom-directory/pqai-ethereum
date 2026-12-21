@@ -91,7 +91,7 @@
         },
         {
           "id": "field-k.inv",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "field-k.square"
           ],
@@ -227,7 +227,7 @@
         },
         {
           "id": "hash.halves",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "field-e.codec"
           ],
@@ -435,7 +435,7 @@
         },
         {
           "id": "transcript.sponge",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "keccak.permute",
             "hash.halves"
