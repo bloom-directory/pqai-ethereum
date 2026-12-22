@@ -273,5 +273,7 @@ Definition digest (hash_bytes keccak_bytes : list Byte.byte) : Prop :=
     forall (hfc : host_function_class) (memory : BlockUpdateMemory)
            (runtime : @host hfc memory), @digest_correct hfc memory runtime m km.
 
-Definition accepted (hash_bytes e_bytes keccak_bytes : list Byte.byte) :=
+(* No hash milestone uses k_bytes. The replay compiles FieldE.v, which
+   names it once field-e.add is proved, so this target has to bind it. *)
+Definition accepted (hash_bytes e_bytes keccak_bytes k_bytes : list Byte.byte) :=
   halves hash_bytes e_bytes /\ digest hash_bytes keccak_bytes.
