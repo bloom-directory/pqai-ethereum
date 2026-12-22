@@ -435,7 +435,7 @@
         },
         {
           "id": "transcript.sponge",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "keccak.permute",
             "hash.halves"
