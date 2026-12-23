@@ -184,7 +184,7 @@ artifact cat_bytes targets/cat/cat.wat
         for text in ("Theorem x : CatContract.accepted a b.", "apply accepted.",
                      "exact RootContract.accepted.", 'Definition q := "a""b" ++ accepted.',
                      # Rocq reads CatContract .accepted as CatContract.accepted, and 1accepted as 1 accepted.
-                     "exact CatContract .accepted.", "exact 1accepted."):
+                     "exact CatContract .accepted.", "exact 1accepted.", "exact(**)accepted."):
             with self.subTest(text=text):
                 self.assertTrue(found(text))
         for text in ("Theorem copy_accepted : CatContract.copy a b.", "Lemma accepted_ok : True.",
@@ -291,52 +291,39 @@ artifact cat_bytes targets/cat/cat.wat
                          "Require Import elpi.apps.derive.", 'Declare ML Module "pkg.plugin".',
                          "Declare\n  ML Module (* x *) \"a\".", "From HB Require Import structures.",
                          "Require Import HB.structures.", "HB.instance Definition _ := x.",
-                         # Rocq reads HB .structures as HB.structures, and 1elpi as 1 elpi.
-                         "Require Import HB .structures.", "Ltac go := do 1elpi t.",
-                         "Elpi Accumulate lp:{{ }}.", "Check x:{{ }}."):
+                         "Require Import HB .structures.", "Elpi Accumulate lp:{{ }}.",
+                         # Rocq reads each of these as two tokens, the second one elpi.
+                         "Ltac go := do 1elpi t.", "Ltac go := do 1_elpi t.", "Ltac go := foo 'elpi t.",
+                         "Ltac go := foo \u00b2elpi t.",
+                         # Comments between tokens.
+                         "Elpi(**)Tactic t.", "From(**)elpi(**)Require Import(**)elpi(**).",
+                         'Declare(**)ML(**)Module "a".', "From(**)HB(**)Require Import structures.",
+                         "Require Import HB(**).structures.",
+                         # Rocq doesn't open a comment at these (*, so it runs what follows.
+                         'Notation "x +(* y" := (x + y) (at level 50).\nCheck 1 +(* 2.\n'
+                         "From elpi Require Import elpi.",
+                         'Notation "x +\u00a0(* y" := (x + y) (at level 50).\nCheck 1 +\u00a0(* 2.\n'
+                         "From elpi Require Import elpi.\n(* *)",
+                         "Fail Check lp:{ (* }.", "Fail Check lp:( (* ).", "Fail Check lp:[ (* ].",
+                         # Comments and strings count too, so there is nowhere to hide.
+                         "(* elpi *) Definition y := 1.", 'Definition s := "elpi".'):
                 with self.subTest(text=text):
                     proof.write_text(text)
                     with self.assertRaisesRegex(Rejected, "can't use Elpi, Hierarchy Builder or ML modules"):
                         accept["proof_sources"](root, {"sources": ["a"]})
-            # A comment can't join two tokens, and a notation symbol can't hide what follows it.
-            for text in ("Elpi(**)Tactic t.", "Elpi(**)Accumulate lp:{{ }}.",
-                         "From(**)elpi(**)Require Import(**)elpi(**).",
-                         'Declare(**)ML Module "rocq-elpi.elpi".',
-                         "From(**)HB Require Import structures.", "Ltac go := do 1(**)elpi t.",
-                         "Require Import HB(**).structures.",
-                         'Notation "x +(* y" := (x + y) (at level 50).\nCheck 1 +(* 2.\n'
-                         "From elpi Require Import elpi."):
-                with self.subTest(text=text):
-                    proof.write_text(text)
-                    with self.assertRaises(Rejected):
-                        accept["proof_sources"](root, {"sources": ["a"]})
-            for text in ("(* elpi *) Definition y := 1.", 'Definition s := "elpi".',
-                         "Lemma helpi : True.", "Definition elpis := 1.", "Declare Scope k_scope.",
-                         "intros HA HB. exact HB.", "destruct HB as [x y].", "Lemma HBx : True.",
-                         "exact (HB.1)."):
+            for text in ("Definition elpis := 1.", "(* helping *) Definition y := 1.",
+                         "Declare Scope k_scope.", "intros HA HB. exact HB.", "destruct HB as [x y].",
+                         "Lemma HBx : True.", "exact (HB.1).", "Check fun x:(nat) => x.",
+                         "exact (f ltac:(lia)).", "Check 1+(* c *)2."):
                 with self.subTest(text=text):
                     proof.write_text(text)
                     self.assertEqual(list(accept["proof_sources"](root, {"sources": ["a"]})), ["Root.v"])
-
-    def test_comments_and_strings_must_start_a_token(self):
-        with self.assertRaisesRegex(Rejected, "line 2: put a space before"):
-            accept["rocq_code"]('Notation "x +(* y" := (x + y) (at level 50).\nCheck 1 +(* 2.')
-        for text in ("exact(**)accepted.", 'Definition s := f"x".', 'Check ("x").', "Check 1+(* c *)2."):
-            with self.subTest(text=text):
-                with self.assertRaisesRegex(Rejected, "put a space before"):
-                    accept["rocq_code"](text)
-        for text in ("(* start *)Definition x := 1.", 'Definition s := "a" ++ "b".',
-                     'Definition s := "a""b".', "(* a *)(* b *) Definition x := 1.",
-                     'Definition s := "x"(* c *).', "(* (* nested *) *)",
-                     '(* "*)" *) Definition z := 1.'):
-            with self.subTest(text=text):
-                accept["rocq_code"](text)
 
     def test_current_proofs_use_no_plugins(self):
         for path in sorted((REPO / "targets").glob("*/*.v")):
             if path.name != "Contract.v":
                 with self.subTest(path=path):
-                    self.assertIsNone(accept["PLUGIN"].search(accept["rocq_code"](path.read_text())))
+                    self.assertIsNone(accept["PLUGIN"].search(path.read_text()))
 
 
 SAMPLE_HEADER = """From Stdlib Require Import List.

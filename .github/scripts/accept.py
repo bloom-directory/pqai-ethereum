@@ -292,14 +292,12 @@ def regular_file(path):
 
 def rocq_code(text):
     """The text with each Rocq comment, which can nest, and each string
-    literal replaced by a space. As in Rocq, they keep the tokens on either
-    side apart, and a string inside a comment can't end the comment.
+    literal replaced by a space, so the tokens on either side stay apart.
+    As in Rocq, a string inside a comment can't end the comment.
 
-    Rocq opens a comment or string only where a token starts. A proof's own
-    notation can make (* or " part of a symbol, as in "x +(* y", so outside
-    comments each must follow a space, the start of the file, or the end of
-    another comment or string."""
-    out, depth, i, in_string, start = [], 0, 0, False, 0
+    This is not Rocq's lexer. A proof's own notation can make (* part of a
+    symbol, so a check that must not be evaded has to read the whole text."""
+    out, depth, i, in_string = [], 0, 0, False
     while i < len(text):
         if in_string:
             if text[i] == '"':
@@ -307,14 +305,9 @@ def rocq_code(text):
                     i += 2
                     continue
                 in_string = False
-                start = i + 1
             i += 1
         elif text[i] == '"' or text.startswith("(*", i):
             if not depth:
-                if i != start and not text[i - 1].isspace():
-                    line = text.count("\n", 0, i) + 1
-                    raise Rejected(f"line {line}: put a space before this (* or \" "
-                                   "so a notation symbol can't hide it")
                 out.append(" ")
             if text[i] == '"':
                 in_string = True
@@ -325,7 +318,6 @@ def rocq_code(text):
         elif depth and text.startswith("*)", i):
             depth -= 1
             i += 2
-            start = i
         else:
             if not depth:
                 out.append(text[i])
@@ -339,13 +331,13 @@ def rocq_code(text):
 HEADLINE = re.compile(r"(?:(?<![\w'.])|(?<=\d))(?:[A-Za-z_][\w']*\s*\.)*accepted(?![\w'])")
 
 # Code that reads files or runs commands could learn this run's mark.
-# Hierarchy Builder's commands are Elpi programs, named HB.<command>.
-# Rocq reads Nat .add as Nat.add and 1elpi as 1 elpi, and ident:{{ ... }}
-# is a quotation, whose text it reads raw.
+# Hierarchy Builder's commands are Elpi programs, named HB.<command>, and
+# lp:{ opens an Elpi quotation. This searches the whole file, comments and
+# strings included, so nothing depends on finding them as Rocq does. What
+# precedes a word doesn't matter: Rocq reads 1_elpi as 1_ elpi.
 PLUGIN = re.compile(
-    r"(?:(?<![\w'])|(?<=\d))"
-    r"(?:(?i:elpi)|Declare\s+ML\s+Module|From\s+HB|HB(?=\s*\.[A-Za-z_]))(?![\w'])"
-    r"|:\{\{")
+    r"(?i:elpi)(?![A-Za-z0-9_'])|lp:[{(\[]"
+    r"|HB(?=\s*(?:\.[A-Za-z_]|\(\*|Require))|ML(?=\s*(?:Module|\(\*))")
 
 
 def proof_paths(submission, target):
@@ -367,18 +359,16 @@ def proof_sources(submission, target):
         if path.name in sources:
             raise Rejected(f"{path}: another source folder has a file with this name")
         sources[path.name] = regular_file(path)
-        try:
-            code = rocq_code(path.read_text())
-        except Rejected as error:
-            raise Rejected(f"{path}: {error}") from None
-        found = HEADLINE.search(code)
+        text = path.read_text()
+        found = HEADLINE.search(rocq_code(text))
         if found:
             raise Rejected(f"{path}: mentions the headline {found.group(0)}; "
                            "prove each milestone's statement instead")
-        found = PLUGIN.search(code)
+        found = PLUGIN.search(text)
         if found:
-            raise Rejected(f"{path}: uses {found.group(0)}; a proof can't use Elpi, "
-                           "Hierarchy Builder or ML modules")
+            line = text.count("\n", 0, found.start()) + 1
+            raise Rejected(f"{path}, line {line}: uses {found.group(0)}; a proof can't use Elpi, "
+                           "Hierarchy Builder or ML modules, or name them in a comment")
     return sources
 
 
