@@ -37,3 +37,21 @@ inputs = 2
 output = "returned-length"
 scratch = "preserve"
 on_error = "preserve"
+
+[[milestones]]
+id = "field-e.mul"
+title = "Multiply two elements of E"
+summary = "Multiply modulo y^3 + y + 1 and write exactly the 24-byte encoding of the product. An embedded K operand scales the other element."
+statement = "mul"
+theorem = "mul_accepted"
+requires = ["field-e.add", "field-k.mul"]
+
+[milestones.export]
+name = "e_mul"
+abi = "buffers"
+inputs = 2
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"
