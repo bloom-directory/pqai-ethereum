@@ -129,7 +129,7 @@
         },
         {
           "id": "field-e.add",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "field-e.codec",
             "field-k.add"
@@ -142,7 +142,7 @@
         },
         {
           "id": "field-e.mul",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "field-e.add",
             "field-k.mul"
