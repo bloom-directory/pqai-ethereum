@@ -19,3 +19,23 @@ inputs = 2
 output = "returned-length"
 scratch = "preserve"
 on_error = "preserve"
+
+[[milestones]]
+id = "transcript.sponge"
+title = "Observe scalars and sample Fiat-Shamir challenges"
+summary = "Seed the overwrite sponge from two digests, absorb tagged scalars and digest halves, and emit challenges in request order."
+statement = "sponge"
+theorem = "sponge_accepted"
+requires = ["keccak.permute", "hash.halves"]
+artifacts = ["transcript_bytes", "e_bytes", "keccak_bytes", "hash_bytes"]
+recommended = true
+
+[milestones.export]
+name = "transcript_sponge"
+abi = "buffers"
+inputs = 1
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "writable"
+on_error = "preserve"
