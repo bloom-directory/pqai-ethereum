@@ -13,6 +13,7 @@
     ;; 8 plan bytes read, 9 proof bytes unread, 10 width of this request,
     ;; 11 response tag, 12 source and 13 target of the next copy
 
+    ;; The checks of the regions follow field-e/e.wat.
     ;; The plan is a sequence of four-byte commands.
     local.get 3 i32.const 3 i32.and i32.const 0 i32.eq
 
@@ -104,7 +105,8 @@
       if
         i32.const 2 local.set 11
       end
-      ;; Both rejections answer with the tag alone.
+      ;; Both rejections answer with the tag alone. Without proof and plan
+      ;; the second pass has nothing to copy.
       local.get 11
       if
         i32.const 0 local.set 1
