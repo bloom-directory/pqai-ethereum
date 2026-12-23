@@ -129,7 +129,7 @@
         },
         {
           "id": "field-e.add",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "field-e.codec",
             "field-k.add"
@@ -142,7 +142,7 @@
         },
         {
           "id": "field-e.mul",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "field-e.add",
             "field-k.mul"
@@ -214,7 +214,7 @@
       "milestones": [
         {
           "id": "hash.digest",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "keccak.permute"
           ],
@@ -258,7 +258,7 @@
       "milestones": [
         {
           "id": "protocol.parameters",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [],
           "symbols": [
             "TAG",
@@ -360,7 +360,7 @@
       "milestones": [
         {
           "id": "bytecode.shape",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "protocol.parameters"
           ],
@@ -418,7 +418,7 @@
       "milestones": [
         {
           "id": "transcript.cursor",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "field-e.codec"
           ],
@@ -451,7 +451,7 @@
         },
         {
           "id": "transcript.read",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "transcript.cursor",
             "transcript.sponge"
@@ -496,7 +496,7 @@
       "milestones": [
         {
           "id": "merkle.hash",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "hash.digest"
           ],
@@ -832,7 +832,7 @@
       "milestones": [
         {
           "id": "whir.config",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "protocol.parameters"
           ],
@@ -987,7 +987,7 @@
       "milestones": [
         {
           "id": "verifier.abi",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "protocol.parameters",
             "field-e.codec"

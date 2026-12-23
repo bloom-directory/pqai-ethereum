@@ -19,3 +19,23 @@ inputs = 1
 output = "returned-length"
 scratch = "preserve"
 on_error = "preserve"
+
+[[milestones]]
+id = "hash.digest"
+title = "Compute a Keccak-256 digest"
+summary = "Absorb 136-byte blocks with 0x01..0x80 padding via keccak.permute and write the 32-byte digest."
+statement = "digest"
+theorem = "digest_accepted"
+requires = ["keccak.permute"]
+artifacts = ["hash_bytes", "keccak_bytes"]
+recommended = true
+
+[milestones.export]
+name = "hash_digest"
+abi = "buffers"
+inputs = 1
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "writable"
+on_error = "preserve"

@@ -1,5 +1,6 @@
 From Stdlib Require Import List ZArith Lia Strings.Byte Strings.String.
 From Wasm Require Import bytes datatypes operations opsem binary_format_parser.
+From Specs Require FieldKContract.
 Import ListNotations.
 Module I32 := Wasm_int.Int32.
 Module I64 := Wasm_int.Int64.
@@ -84,7 +85,7 @@ Definition permitted_import (i : module_import) : Prop :=
 Definition is_memory (i : module_import) : bool :=
   match imp_desc i with MID_mem _ => true | _ => false end.
 
-Definition interface (label : string) (m : module) : Prop :=
+Definition interface_for ty (label : string) (m : module) : Prop :=
   Forall permitted_import (mod_imports m) /\
   List.length (List.filter is_memory (mod_imports m)) = 1 /\
   mod_start m = None /\ mod_mems m = [] /\ mod_globals m = [] /\
@@ -92,7 +93,9 @@ Definition interface (label : string) (m : module) : Prop :=
   exists own fn,
     exported_as label m (N.of_nat (List.length (function_imports m)) + own)%N /\
     lookup_N (mod_funcs m) own = Some fn /\
-    lookup_N (mod_types m) (modfunc_type fn) = Some signature.
+    lookup_N (mod_types m) (modfunc_type fn) = Some ty.
+
+Definition interface := interface_for signature.
 
 Section Calls.
 Context {hfc : host_function_class} {memory : BlockUpdateMemory}
@@ -171,4 +174,85 @@ Definition codec (bytes : list Byte.byte) : Prop :=
   exists m, run_parse_module bytes = Some m /\ interface "e_codec" m /\
     forall (hfc : host_function_class) (memory : BlockUpdateMemory)
            (runtime : @host hfc memory), @correct hfc memory runtime "e_codec" m.
-Definition accepted (bytes : list Byte.byte) := codec bytes.
+
+(* Addition in E has no cross-coefficient carries or reduction. *)
+Definition sum (x y : E) : E :=
+  {| c0 := FieldKContract.sum (c0 x) (c0 y);
+     c1 := FieldKContract.sum (c1 x) (c1 y);
+     c2 := FieldKContract.sum (c2 x) (c2 y) |}.
+
+Example sum_cancels :
+  List.map B8.unsigned (encode (sum ordered ordered)) = repeat 0%Z 24.
+Proof. vm_compute. reflexivity. Qed.
+
+Definition add_signature := Tf [i32; i32; i32; i32; i32; i32; i32; i32] [i32].
+Definition add_regions (p pl q ql out n scratch k : I32.int) :=
+  regions p pl out n scratch k /\ regions q ql out n scratch k /\ disjoint p pl q ql.
+
+Definition k_add_import ty := Build_module_import
+  (list_byte_of_string "field-k") (list_byte_of_string "k_add") (MID_func ty).
+
+Section Addition.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory}
+        {runtime : @host hfc memory}.
+
+(* The codec's linked predicate already checks the import types and the
+   local functions. Resolve names in the same order as the function indices,
+   using one K instance in the same store for every imported function. *)
+Definition add_linked m km s inst a ma :=
+  linked "e_add" m s inst a ma /\
+  exists ki ka,
+    FieldKContract.linked "k_add" km s ki ka /\
+    Forall2 (fun imp addr =>
+      (exists i, In (Build_module_export (imp_name imp) (MED_func i)) (mod_exports km) /\
+                 lookup_N (inst_funcs ki) i = Some addr) /\
+      (imp_name imp = list_byte_of_string "k_add" -> addr = ka))
+      (List.filter (fun imp => negb (is_memory imp)) (mod_imports m))
+      (firstn (List.length (function_imports m)) (inst_funcs inst)).
+
+Definition add_written (ma : memaddr) (p q out : I32.int) (s t : store_record) : Prop :=
+  s_funcs t = s_funcs s /\ s_tables t = s_tables s /\ s_globals t = s_globals s /\
+  s_elems t = s_elems s /\ s_datas t = s_datas s /\
+  List.length (s_mems t) = List.length (s_mems s) /\
+  (forall other, other <> ma -> lookup_N (s_mems t) other = lookup_N (s_mems s) other) /\
+  exists before after xs ys x y,
+    lookup_N (s_mems s) ma = Some before /\ lookup_N (s_mems t) ma = Some after /\
+    meminst_type after = meminst_type before /\
+    mem_length after = mem_length before /\
+    read_bytes before (Z.to_N (I32.unsigned p)) 24 = Some xs /\
+    read_bytes before (Z.to_N (I32.unsigned q)) 24 = Some ys /\
+    decode xs = Some x /\ decode ys = Some y /\
+    read_bytes after (Z.to_N (I32.unsigned out)) 24 = Some (encode (sum x y)) /\
+    forall i : N,
+      (Z.of_N i < I32.unsigned out \/ I32.unsigned out + 24 <= Z.of_N i)%Z ->
+      mem_lookup i (meminst_data after) = mem_lookup i (meminst_data before).
+
+Definition add_outcome ma p pl q ql out n scratch k s t result :=
+  let valid := add_regions p pl q ql out n scratch k in
+  (~ valid /\ result = I32.repr (-2) /\ t = s) \/
+  (valid /\ (I32.unsigned n < 24)%Z /\ result = I32.repr (-1) /\ t = s) \/
+  (valid /\ (24 <= I32.unsigned n)%Z /\ result = I32.repr 24 /\
+   add_written ma p q out s t).
+
+Definition add_correct m km :=
+  (exists s inst a ma, add_linked m km s inst a ma) /\
+  forall s inst a ma, add_linked m km s inst a ma ->
+  forall hs caller p pl q ql out n scratch k,
+    finishes
+      (fun final => exists t result,
+        final = (hs, t, caller, v_to_e_list [word result]) /\
+        add_outcome ma p pl q ql out n scratch k s t result)
+      (hs, s, caller,
+       v_to_e_list (List.map word [p; pl; q; ql; out; n; scratch; k]) ++ [AI_invoke a]).
+End Addition.
+
+Definition add (e_bytes k_bytes : list Byte.byte) : Prop :=
+  FieldKContract.add k_bytes /\
+  exists m km, run_parse_module e_bytes = Some m /\ run_parse_module k_bytes = Some km /\
+    interface_for add_signature "e_add" m /\
+    (exists ty, In (k_add_import ty) (mod_imports m) /\
+                lookup_N (mod_types m) ty = Some FieldKContract.signature) /\
+    forall (hfc : host_function_class) (memory : BlockUpdateMemory)
+           (runtime : @host hfc memory), @add_correct hfc memory runtime m km.
+
+Definition accepted e_bytes k_bytes := codec e_bytes /\ add e_bytes k_bytes.

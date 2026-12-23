@@ -415,6 +415,7 @@ cmd_submit() {
     set -- $pr
     number=$1 draft=$2
     body=$(gh pr view "$number" --repo "$UPSTREAM" --json body --jq .body)
+    body=$(printf '%s\n' "$body" | awk '{ sub(/\r$/, ""); print }')
     target=$(printf '%s\n' "$body" | sed -n 's/^Target:[ 	]*\([a-z0-9-]*\)[ 	]*$/\1/p' | head -n 1)
     kind=$(printf '%s\n' "$body" | sed -n 's/^Contribution:[ 	]*\([a-z]*\)[ 	]*$/\1/p' | head -n 1)
     [ -n "$target" ] && [ -n "$kind" ] || die "PR #$number has no Target:/Contribution: lines"
@@ -425,7 +426,7 @@ cmd_submit() {
         die "commit your changes first (git status is not clean)"
     fi
     if [ "$kind" != maintenance ]; then
-        obligation=$(printf '%s\n' "$body" | awk '/^Obligation:/ {print $2}' | tr -d '\r')
+        obligation=$(printf '%s\n' "$body" | awk '/^Obligation:/ {print $2}')
         if [ "$check" = 1 ] && [ "$kind" = proof ]; then
             "$root/ltp" accept "$obligation"
         fi

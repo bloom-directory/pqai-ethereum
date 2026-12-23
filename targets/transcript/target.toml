@@ -1,6 +1,26 @@
 schema = 1
 
 [[milestones]]
+id = "transcript.cursor"
+title = "Read a proof from both ends"
+summary = "Read E scalars from the front and byte payloads from the back in request order, distinguishing exhaustion from trailing bytes."
+statement = "cursor"
+theorem = "cursor_accepted"
+requires = ["field-e.codec"]
+artifacts = ["transcript_bytes", "e_bytes"]
+recommended = true
+
+[milestones.export]
+name = "transcript_cursor"
+abi = "buffers"
+inputs = 2
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"
+
+[[milestones]]
 id = "transcript.sponge"
 title = "Observe scalars and sample Fiat-Shamir challenges"
 summary = "Seed the overwrite sponge from two digests, absorb tagged scalars and digest halves, and emit challenges in request order."

@@ -154,6 +154,39 @@ impl Cases<'_> {
         Ok(())
     }
 }
+
+#[derive(Default)]
+struct FuelStats {
+    count: u64,
+    total: u128,
+    min: u64,
+    max: u64,
+}
+
+impl FuelStats {
+    fn record(&mut self, used: u64) {
+        if self.count == 0 || used < self.min {
+            self.min = used;
+        }
+        self.max = self.max.max(used);
+        self.total += u128::from(used);
+        self.count += 1;
+    }
+
+    fn summary(&self) -> Option<String> {
+        match self.count {
+            0 => None,
+            _ if self.min == self.max => Some(format!("{} fuel/call", self.min)),
+            _ => Some(format!(
+                "{:.2} fuel/call (min {}, max {})",
+                self.total as f64 / self.count as f64,
+                self.min,
+                self.max
+            )),
+        }
+    }
+}
+
 pub fn compare(
     opts: &Options,
     label: &str,
@@ -162,15 +195,18 @@ pub fn compare(
     input: &Inputs,
     expected: &[u8],
     effects: Option<Effects>,
-) -> Result<()> {
+) -> Result<u64> {
     let actual = candidate.call(
         export,
         input,
         effects.map(|policy| (policy, expected.len())),
     );
-    if actual.as_deref().ok() == Some(expected) {
-        return Ok(());
+    if let Ok((bytes, used)) = &actual
+        && bytes == expected
+    {
+        return Ok(*used);
     }
+    let actual = actual.map(|(bytes, _)| bytes);
     let report = serde_json::json!({"case":label,"upstream":opts.pin,"sha256":candidate.hashes,
         "export":export,"input":input,"expected":expected,"actual":actual.as_ref().ok(),
         "error":actual.as_ref().err().map(|e|format!("{e:#}"))});
@@ -232,6 +268,7 @@ pub fn run(
             ensure!(wasm.is_some(), "missing export for {id}");
         }
         let mut count = 0;
+        let mut fuel = FuelStats::default();
         let mut check = |inputs: Inputs, expected: Answer| -> Result<()> {
             ensure!(inputs.len() == export.inputs, "{id}: wrong input count");
             let answer = (adapter.reference)(&id, &inputs)?;
@@ -251,7 +288,7 @@ pub fn run(
                 Answer::Upstream => (),
             }
             if let Some(c) = wasm {
-                compare(
+                let used = compare(
                     opts,
                     &format!("{id} seed 1 case {count}"),
                     c,
@@ -260,6 +297,9 @@ pub fn run(
                     &answer,
                     export.memory,
                 )?;
+                if opts.fuel {
+                    fuel.record(used);
+                }
             }
             count += 1;
             Ok(())
@@ -342,6 +382,9 @@ pub fn run(
                 "reference only"
             }
         );
+        if let Some(summary) = fuel.summary() {
+            println!("{id}: {summary}");
+        }
     }
     ensure!(selected, "unregistered milestone {}", opts.selection);
     Ok(())
@@ -350,6 +393,20 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fuel_per_call() {
+        let mut fuel = FuelStats::default();
+        assert_eq!(fuel.summary(), None);
+        fuel.record(10);
+        fuel.record(10);
+        assert_eq!(fuel.summary().as_deref(), Some("10 fuel/call"));
+        fuel.record(3);
+        assert_eq!(
+            fuel.summary().as_deref(),
+            Some("7.67 fuel/call (min 3, max 10)")
+        );
+    }
 
     #[test]
     fn coverage_and_abi_errors() -> Result<()> {
