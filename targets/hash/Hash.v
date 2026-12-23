@@ -350,43 +350,83 @@ Proof.
 Qed.
 End Run.
 
+(* Select the typed export promised by the interface. Its address comes
+   from the instance, after the prefix of imported functions. *)
+Lemma own_at {A B : Type} (R : A -> B -> Prop) xs ys i x :
+  Forall2 R xs ys -> nth_error xs i = Some x ->
+  exists y, nth_error ys i = Some y /\ R x y.
+Proof.
+  intro P. revert i. induction P; intros [|i] E; cbn in E; try discriminate.
+  - injection E as <-. eexists. split; [reflexivity|assumption].
+  - exact (IHP i E).
+Qed.
+
+Lemma keep_lookup {A : Type} (xs : list A) i x y :
+  lookup_N xs i = Some x -> lookup_N (xs ++ [y]) i = Some x.
+Proof.
+  unfold lookup_N. intro H. rewrite nth_error_app1; [exact H|].
+  apply nth_error_Some. congruence.
+Qed.
+
+Section Linking.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory}
+        {runtime : @host hfc memory}.
+
+Lemma extend_codec em :
+  FieldEContract.interface "e_codec" em ->
+  FieldEContract.correct "e_codec" em ->
+  exists s inst a ma, HashContract.linked hash_module em s inst a ma.
+Proof.
+  intros (_ & _ & _ & _ & _ & _ & _ & _ & idx & fn & Export & Local & TypeOf)
+    [(s & ei & old & ma & Types & (imports & own & Func & Imports & Own) &
+      Mem & Bounds & _) _].
+  destruct (own_at _ _ _ _ _ Own Local) as (ea & Addr & ty & Ty & Entry).
+  rewrite TypeOf in Ty. injection Ty as <-.
+  pose (ha := N.of_nat (List.length (s_funcs s))).
+  pose (hi := Build_moduleinst [signature] [ea;ha] [] [ma] [] [] [] []).
+  pose (hf := FC_func_native signature hi halves_function).
+  exists (Build_store_record (s_funcs s ++ [hf]) (s_tables s) (s_mems s)
+    (s_globals s) (s_elems s) (s_datas s)), hi, ha, ma.
+  split.
+  - split; [reflexivity|]. split.
+    + exists [ea], [ha]. split; [reflexivity|]. split.
+      * constructor; [|constructor]. eexists. split; [apply keep_lookup; exact Entry|reflexivity].
+      * constructor; [|constructor]. exists signature. split; [reflexivity|].
+        unfold lookup_N, ha. cbn [s_funcs].
+        rewrite Nat2N.id, nth_error_app2, Nat.sub_diag; [reflexivity|lia].
+    + split; [reflexivity|]. split; [exact Bounds|].
+      exists 1%N. split; [now left|reflexivity].
+  - exists ei, ea. split; [|constructor; [reflexivity|constructor]].
+    split; [exact Types|]. split.
+    + exists imports, own. split; [exact Func|]. split.
+      * eapply Forall2_impl; [|exact Imports].
+        intros t a (f & E & T). exists f. split; [now apply keep_lookup|exact T].
+      * eapply Forall2_impl; [|exact Own].
+        intros f a (t & T & E). exists t. split; [exact T|now apply keep_lookup].
+    + split; [exact Mem|]. split; [exact Bounds|].
+      eexists. split; [exact Export|].
+      unfold lookup_N. rewrite Func, N2Nat.inj_add, Nat2N.id.
+      assert (Len : List.length (function_imports em) = List.length imports)
+        by exact (Forall2_length Imports).
+      rewrite nth_error_app2 by lia.
+      replace (List.length (function_imports em) + N.to_nat idx - List.length imports)
+        with (N.to_nat idx) by lia. exact Addr.
+Qed.
+End Linking.
+
 Theorem halves_accepted : HashContract.halves hash_bytes e_bytes.
 Proof.
   split; [exact codec_accepted|].
-  exists hash_module, codec_module. split; [exact hash_parses|].
-  split; [exact module_parses|]. split.
+  destruct codec_accepted as (em & Parse & Interface & Correct).
+  exists hash_module, em. split; [exact hash_parses|].
+  split; [exact Parse|]. split.
   - repeat split.
     + constructor; [now left|]. constructor; [|constructor].
       right. exists 0%N. split; [reflexivity|now left].
     + exists 0%N. now right; left.
     + exists 0%N, halves_function. repeat split. now left.
   - intros hfc memory runtime. split.
-    (* Both instances share memory 0. Function 0 is the codec export
-       and the only imported function. Function 1 is hash_halves. *)
-    + pose (ei := Build_moduleinst [signature] [0%N] [] [0%N] [] [] [] []).
-      pose (hi := Build_moduleinst [signature] [0%N;1%N] [] [0%N] [] [] [] []).
-      pose (m := Build_meminst limits4G (mem_make (2^32)%N)).
-      exists (Build_store_record [FC_func_native signature ei codec_function;
-        FC_func_native signature hi halves_function] [] [m] [] [] []), hi, 1%N, 0%N.
-      split.
-      * split; [reflexivity|]. split.
-        -- exists [0%N], [1%N]. split; [reflexivity|]. split.
-           ++ constructor; [|constructor]. exists (FC_func_native signature ei codec_function).
-              now split.
-           ++ constructor; [exists signature; now split|constructor].
-        -- split; [reflexivity|]. split.
-           ++ exists m. split; [reflexivity|]. split; [reflexivity|].
-              exact (mem_make_length (2^32)%N).
-           ++ exists 1%N. split; [now left|reflexivity].
-      * exists ei, 0%N. split.
-        -- split; [reflexivity|]. split.
-           ++ exists [], [0%N]. split; [reflexivity|]. split; [constructor|].
-              constructor; [exists signature; now split|constructor].
-           ++ split; [reflexivity|]. split.
-              ** exists m. split; [reflexivity|]. split; [reflexivity|].
-                 exact (mem_make_length (2^32)%N).
-              ** exists 0%N. split; [now left|reflexivity].
-        -- constructor; [reflexivity|constructor].
+    + exact (extend_codec em Interface (Correct hfc memory runtime)).
     (* The body encodes directly, so no hypothesis about the behavior
        of the imported function is needed to execute it. *)
     + intros s inst a ma [(_ & (imports & own & Func & Imports & Own) &

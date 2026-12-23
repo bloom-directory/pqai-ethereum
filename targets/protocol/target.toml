@@ -1,0 +1,20 @@
+schema = 1
+
+[[milestones]]
+id = "protocol.parameters"
+title = "Check protocol dimensions and expose the domain tag"
+summary = "Report the leanvm-v1 tag, bus width exponent, ordered table IDs and one validity byte per unsigned dimension."
+statement = "parameters"
+theorem = "parameters_accepted"
+requires = []
+recommended = true
+
+[milestones.export]
+name = "protocol_parameters"
+abi = "buffers"
+inputs = 1
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"

@@ -137,14 +137,14 @@ elif "pulls?" in " ".join(args):
     page = []
     if (remote / "created").exists():
         page.append(dict(number=7, state="open", user=dict(login="alice"), base=dict(ref="main"), labels=[dict(name=marker)],
-                         body=(remote / "body").read_text()))
+                         body=(remote / "body").read_bytes().decode()))
     print(json.dumps([page]))
 elif cmd == "pr create":
     (remote / "created").write_text(" ".join(args))
     (remote / "body").write_text(sys.stdin.read())
     print("https://github.com/org/repo/pull/7")
 elif cmd == "pr view":
-    print("7" if args[-1] == ".number" else "7 true" if "isDraft" in " ".join(args) else (remote / "body").read_text())
+    print("7" if args[-1] == ".number" else "7 true" if "isDraft" in " ".join(args) else (remote / "body").read_bytes().decode())
 elif cmd == "pr ready":
     (remote / "ready").touch()
 else:
@@ -170,6 +170,18 @@ else:
                 self.assertIn("from origin/main", preview)
                 self.assertIn("head sample-size-proof-alice", preview)
         self.assertFalse((remote / "created").exists())
+
+    def test_submit_accepts_lf_and_crlf_metadata(self):
+        remote = self.hosted_setup("alice")
+        self.call("./ltp", "claim", "sample.size")
+        body = remote / "body"
+        lines = body.read_bytes().splitlines()
+        for newline in (b"\n", b"\r\n"):
+            with self.subTest(newline=newline):
+                body.write_bytes(newline.join(lines))
+                output = self.call("./ltp", "submit", "--dry-run", "--no-check")
+                self.assertIn("sample, proof, draft=true", output)
+        self.assertFalse((remote / "ready").exists())
 
     def test_direct_org_claim_and_submit(self):
         remote = self.hosted_setup("bloom-directory")
