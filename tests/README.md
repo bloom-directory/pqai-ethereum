@@ -5,6 +5,7 @@ Run from the repository root on a 64-bit host with Git, Bash, Python 3.11+ and c
 ```sh
 ./ltp test field-k.add
 ./ltp test field-k
+./ltp test field-k --extended --fuel
 ./ltp test --all
 ./ltp test --all --extended
 ```
@@ -12,6 +13,10 @@ Run from the repository root on a 64-bit host with Git, Bash, Python 3.11+ and c
 A missing implementation prints **reference only**. This checks reference inputs and known answers and earns no credit. With a module present, a named milestone requires its export. A target run checks all available registered exports. CI requires every proved export and rejects unknown exports. Check the output to see which operations actually ran Wasm.
 
 Local runs assemble the working WAT. Pass `--module verifier=verifier.wasm` and repeat `--module target-id=path.wasm` for imported providers to test specific binaries. Use `--cases DIR` to reuse exported execution fixtures. In CI, `--replay DIR` consumes the exact bundle produced by the proof checker, checking revision, hashes and provider identity. Module overrides cannot be combined with replay. Wasm traps, fuel exhaustion and output discrepancies fail the suite. The harness writes failing Wasm comparisons to `tests/target/failures/counterexample.json` with inputs as byte arrays, expected and actual output, upstream pin and module hashes.
+
+Use `--fuel` to report Wasmtime fuel per call for each milestone with a Wasm export. A single value means every sampled call cost the same. Otherwise the report gives the mean, minimum and maximum. Compare runs with the same inputs and Wasmtime version. Fuel measures Wasmtime execution cost and has no conversion to Ethereum gas or elapsed time.
+
+The harness reads the fuel counter immediately before and after each ordinary differential call, including calls to linked providers. Reference-only cases, ABI layout and error probes, and separate execution verifier fixtures are excluded. Reporting leaves fuel limits and pass criteria unchanged.
 
 ## Coverage
 

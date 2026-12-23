@@ -21,6 +21,7 @@ pub struct Options {
     selection: String,
     ci: bool,
     extended: bool,
+    fuel: bool,
     release: bool,
     replay: Option<(PathBuf, Replay)>,
     files: BTreeMap<String, PathBuf>,
@@ -84,6 +85,7 @@ fn main() -> Result<()> {
         selection: args.next().context("expected target, milestone or --all")?,
         ci: false,
         extended: false,
+        fuel: false,
         release: false,
         replay: None,
         files: BTreeMap::new(),
@@ -93,6 +95,7 @@ fn main() -> Result<()> {
         match flag.as_str() {
             "--ci" => opts.ci = true,
             "--extended" => opts.extended = true,
+            "--fuel" => opts.fuel = true,
             "--release" => {
                 opts.extended = true;
                 opts.release = true
