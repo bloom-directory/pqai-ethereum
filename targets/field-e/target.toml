@@ -7,12 +7,31 @@ summary = "Every invocation of e_codec decodes 24 bytes into c0, c1 and c2, enco
 statement = "codec"
 theorem = "codec_accepted"
 requires = []
+artifacts = ["e_bytes"]
 recommended = true
 
 [milestones.export]
 name = "e_codec"
 abi = "buffers"
 inputs = 1
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"
+
+[[milestones]]
+id = "field-e.add"
+title = "Add two elements of E"
+summary = "Add corresponding coefficients in K and write exactly the 24-byte encoding of their sum."
+statement = "add"
+theorem = "add_accepted"
+requires = ["field-e.codec", "field-k.add"]
+
+[milestones.export]
+name = "e_add"
+abi = "buffers"
+inputs = 2
 
 [milestones.export.memory]
 output = "returned-length"
