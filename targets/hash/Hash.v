@@ -598,3 +598,76 @@ Definition digest_module :=
 
 Lemma module_parses : run_parse_module hash_bytes = Some digest_module.
 Proof. vm_compute. reflexivity. Qed.
+
+Lemma digest_interface_ok : HashContract.digest_interface digest_module.
+Proof.
+  unfold HashContract.digest_interface.
+  split.
+  - change (Forall (HashContract.allowed digest_module)
+      [FieldEContract.memory_import; HashContract.permute_import 0%N]).
+    constructor.
+    + left; reflexivity.
+    + constructor.
+      * right. exists 0%N. split; [reflexivity|]. right; reflexivity.
+      * constructor.
+  - split. { cbn. reflexivity. }
+    split.
+    + exists 0%N. cbn. right; left; reflexivity.
+    + split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+      split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+      exists 0%N, digest_function. split.
+      { cbn. left; reflexivity. }
+      split; [reflexivity|reflexivity].
+Qed.
+
+From PQAI Require Keccak.
+
+Section Witness.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory}
+        {runtime : @host hfc memory}.
+
+Lemma digest_linked_witness :
+  exists s inst a ma, HashContract.digest_linked digest_module Keccak.keccak_module s inst a ma.
+Proof.
+  pose (ikh := Build_moduleinst [KeccakContract.signature; round_signature]
+                  [1%N; 2%N] [] [0%N] [] [] [] []).
+  pose (ih := Build_moduleinst [FieldEContract.signature]
+                  [1%N; 0%N] [] [0%N] [] [] [] []).
+  pose (mem := Build_meminst FieldEContract.limits4G (mem_make (2^32)%N)).
+  pose (s := Build_store_record
+    [FC_func_native FieldEContract.signature ih digest_function;
+     FC_func_native KeccakContract.signature ikh Keccak.entry_function;
+     FC_func_native round_signature ikh round_function] [] [mem] [] [] []).
+  exists s, ih, 0%N, 0%N.
+  split.
+  - (* FieldEContract.linked "hash_digest" digest_module s ih 0 0 *)
+    repeat split.
+    + exists [1%N], [0%N]. split; [reflexivity|]. split.
+      * constructor.
+        -- exists (FC_func_native KeccakContract.signature ikh Keccak.entry_function).
+           split; reflexivity.
+        -- constructor.
+      * constructor.
+        -- exists FieldEContract.signature. split; reflexivity.
+        -- constructor.
+    + exists mem. split; [reflexivity|]. split; [reflexivity|].
+      change FieldEContract.limits4G with (Build_limits 65536%N (Some 65536%N)).
+      exact (mem_make_length (2^32)%N).
+    + exists 1%N. split; [cbn; left; reflexivity|reflexivity].
+  - (* keccak linked + import mapping *)
+    exists ikh, 1%N. split.
+    + repeat split.
+      * constructor.
+        -- exists KeccakContract.signature. split; reflexivity.
+        -- constructor.
+           ++ exists round_signature. split; reflexivity.
+           ++ constructor.
+      * exists mem. split; [reflexivity|]. split; [reflexivity|].
+        exact (mem_make_length (2^32)%N).
+      * exists 0%N. split; [cbn; left; reflexivity|reflexivity].
+    + (* Forall2 imports mapping *)
+      cbn. constructor.
+      * intro H. reflexivity.
+      * constructor.
+Qed.
+End Witness.
