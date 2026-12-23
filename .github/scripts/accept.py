@@ -29,8 +29,11 @@ A checked milestone can be accepted independently. A defined theorem that
 doesn't check rejects the submission.
 
 Markers carry a random mark chosen for each run. Accept.v elaborates the
-submission's theorem name, and a tactic there can print to stdout, but it
-can't know the mark, so it can't end a block or start one.
+submission's theorem name, and a tactic there can print to stdout, so
+lines without the mark are content. Rocq-Elpi, which the image includes,
+can read files and run commands, and the driver holds the mark, so a
+proof can't use Elpi or Hierarchy Builder, which runs on it, or declare an
+ML module.
 """
 
 import argparse
@@ -288,8 +291,12 @@ def regular_file(path):
 
 
 def rocq_code(text):
-    """The text with Rocq comments, which nest, and string literals blanked.
-    As in Rocq, a string inside a comment can't end the comment."""
+    """The text with each Rocq comment, which can nest, and each string
+    literal replaced by a space, so the tokens on either side stay apart.
+    As in Rocq, a string inside a comment can't end the comment.
+
+    This is not Rocq's lexer. A proof's own notation can make (* part of a
+    symbol, so a check that must not be evaded has to read the whole text."""
     out, depth, i, in_string = [], 0, 0, False
     while i < len(text):
         if in_string:
@@ -299,12 +306,15 @@ def rocq_code(text):
                     continue
                 in_string = False
             i += 1
-        elif text[i] == '"':
-            in_string = True
-            i += 1
-        elif text.startswith("(*", i):
-            depth += 1
-            i += 2
+        elif text[i] == '"' or text.startswith("(*", i):
+            if not depth:
+                out.append(" ")
+            if text[i] == '"':
+                in_string = True
+                i += 1
+            else:
+                depth += 1
+                i += 2
         elif depth and text.startswith("*)", i):
             depth -= 1
             i += 2
@@ -318,7 +328,16 @@ def rocq_code(text):
 # A proof states only milestone theorems. A theorem about a headline,
 # `accepted`, would break when a scope pull request adds a milestone, and
 # only a change to the proof could fix it.
-HEADLINE = re.compile(r"(?<![\w'.])(?:[A-Za-z_][\w']*\.)*accepted(?![\w'])")
+HEADLINE = re.compile(r"(?:(?<![\w'.])|(?<=\d))(?:[A-Za-z_][\w']*\s*\.)*accepted(?![\w'])")
+
+# Code that reads files or runs commands could learn this run's mark.
+# Hierarchy Builder's commands are Elpi programs, named HB.<command>, and
+# lp:{ opens an Elpi quotation. This searches the whole file, comments and
+# strings included, so nothing depends on finding them as Rocq does. What
+# precedes a word doesn't matter: Rocq reads 1_elpi as 1_ elpi.
+PLUGIN = re.compile(
+    r"(?i:elpi)(?![A-Za-z0-9_'])|lp:[{(\[]"
+    r"|HB(?=\s*(?:\.[A-Za-z_]|\(\*|Require))|ML(?=\s*(?:Module|\(\*))")
 
 
 def proof_paths(submission, target):
@@ -340,10 +359,16 @@ def proof_sources(submission, target):
         if path.name in sources:
             raise Rejected(f"{path}: another source folder has a file with this name")
         sources[path.name] = regular_file(path)
-        found = HEADLINE.search(rocq_code(path.read_text()))
+        text = path.read_text()
+        found = HEADLINE.search(rocq_code(text))
         if found:
             raise Rejected(f"{path}: mentions the headline {found.group(0)}; "
                            "prove each milestone's statement instead")
+        found = PLUGIN.search(text)
+        if found:
+            line = text.count("\n", 0, found.start()) + 1
+            raise Rejected(f"{path}, line {line}: uses {found.group(0)}; a proof can't use Elpi, "
+                           "Hierarchy Builder or ML modules, or name them in a comment")
     return sources
 
 
