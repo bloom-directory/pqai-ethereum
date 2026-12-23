@@ -104,9 +104,9 @@ class ClaimCommandTests(unittest.TestCase):
 case "$3" in
     fetch)
         [ "$5" = "$UP" ] || exit 1
-        refspec=$6
-        if [ "$refspec" = main ]; then refspec="main:refs/remotes/$UP/main"; fi
-        exec "$REAL_GIT" fetch "$REMOTE" "$refspec" ;;
+        # Keep the named remote's fetch rules, redirecting only its URL.
+        url=$("$REAL_GIT" remote get-url "$UP") || exit 1
+        exec "$REAL_GIT" -c "url.$REMOTE.insteadOf=$url" fetch "$UP" "$6" ;;
     push) shift 6; exec "$REAL_GIT" push "$REMOTE" "$@" ;;
 esac
 exec "$REAL_GIT" "$@"
@@ -170,6 +170,13 @@ else:
                 self.assertIn("from origin/main", preview)
                 self.assertIn("head sample-size-proof-alice", preview)
         self.assertFalse((remote / "created").exists())
+
+    def test_claim_fetches_main_when_upstream_tracks_only_another_branch(self):
+        self.hosted_setup("alice")
+        self.call("git", "remote", "set-branches", "upstream", "feature")
+        self.call("./ltp", "claim", "sample.size")
+        self.assertEqual(self.call("git", "rev-parse", "HEAD^"),
+                         self.call("git", "rev-parse", "refs/remotes/upstream/main"))
 
     def test_submit_accepts_lf_and_crlf_metadata(self):
         remote = self.hosted_setup("alice")

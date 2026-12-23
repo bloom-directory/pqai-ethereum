@@ -216,7 +216,7 @@ EOF
         printf 'Title: %s\n---\n%s\n' "$title" "$body"
         return
     fi
-    git -C "$root" fetch --quiet "$upstream" main
+    git -C "$root" fetch --quiet "$upstream" "+refs/heads/main:refs/remotes/$upstream/main"
     [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse "$upstream/main")" ] ||
         die "upstream main changed during claim; update and retry"
     git -C "$root" switch --quiet --no-track -c "$branch" "$upstream/main"
