@@ -1,0 +1,21 @@
+schema = 1
+
+[[milestones]]
+id = "whir.config"
+title = "Derive the WHIR folding ladder"
+summary = "Return the fold count, inverse rate log and query count of every level for each of the 60 admitted stack sizes and rates, and reject every other pair."
+statement = "config"
+theorem = "config_accepted"
+requires = ["protocol.parameters"]
+artifacts = ["whir_bytes", "protocol_bytes"]
+recommended = true
+
+[milestones.export]
+name = "whir_config"
+abi = "buffers"
+inputs = 1
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"
