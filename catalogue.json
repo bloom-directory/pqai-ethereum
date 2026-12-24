@@ -496,7 +496,7 @@
       "milestones": [
         {
           "id": "merkle.hash",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "hash.digest"
           ],
@@ -509,7 +509,7 @@
         },
         {
           "id": "merkle.open",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "merkle.hash",
             "transcript.cursor"

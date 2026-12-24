@@ -1,0 +1,21 @@
+schema = 1
+
+[[milestones]]
+id = "merkle.hash"
+title = "Hash a Merkle leaf or node"
+summary = "Hash two parts as one string with Keccak-256: the zero prefix and the row of a leaf, or the left and the right child of a node."
+statement = "hash"
+theorem = "hash_accepted"
+requires = ["hash.digest"]
+artifacts = ["merkle_bytes", "hash_bytes", "keccak_bytes"]
+recommended = true
+
+[milestones.export]
+name = "merkle_hash"
+abi = "buffers"
+inputs = 2
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "writable"
+on_error = "preserve"
