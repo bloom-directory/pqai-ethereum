@@ -397,6 +397,21 @@ fn mul_errors(c: &mut Cases) {
             }
         }
     }
+    // Every way in which two regions can overlap: the second one starts before,
+    // with or after the first, and ends before, with or after it, each time with
+    // the smallest length for that start. An output exactly on an input is an
+    // in-place call. Two inputs have 24 bytes, so only three ways exist for them.
+    for (i, j) in [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)] {
+        for (start, lengths) in [(0, [9, 32, 33]), (8, [1, 24, 25]), (16, [1, 16, 17])] {
+            let lengths: &[u32] = if j == 1 { &[24] } else { &lengths };
+            for &length in lengths {
+                invalid(
+                    format!("overlap-{}-{}-{start}-{length}", names[i], names[j]),
+                    pair(40, i, [8, 24], j, [start, length]),
+                );
+            }
+        }
+    }
     // Valid regions with a short output. An empty region may lie inside
     // another one, and regions may touch in any order.
     let mut short = |name: &str, regions: [[u32; 2]; 4]| c.abi_error(name, regions, -1);
