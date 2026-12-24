@@ -987,7 +987,7 @@
       "milestones": [
         {
           "id": "verifier.abi",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "protocol.parameters",
             "field-e.codec"

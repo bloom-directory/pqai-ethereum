@@ -1,0 +1,21 @@
+schema = 1
+
+[[milestones]]
+id = "verifier.abi"
+title = "Check execution buffer framing"
+summary = "Validate five caller-owned regions and report framing errors or the program word count, public input and proof size."
+statement = "abi"
+theorem = "abi_accepted"
+requires = ["protocol.parameters", "field-e.codec"]
+artifacts = ["verifier_bytes", "protocol_bytes", "e_bytes"]
+recommended = true
+
+[milestones.export]
+name = "verifier_abi"
+abi = "buffers"
+inputs = 3
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"
