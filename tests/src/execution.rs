@@ -103,6 +103,36 @@ pub fn batch(opts: &Options, wasm: Option<&Candidate>) -> Result<()> {
     Ok(())
 }
 
+fn check_verdict(
+    dir: &Path,
+    label: &str,
+    inputs: &Inputs,
+    expected: bool,
+    accepted: bool,
+) -> Result<()> {
+    if accepted == expected {
+        return Ok(());
+    }
+
+    let verdict = |ok| if ok { "accept" } else { "reject" };
+    let expected = verdict(expected);
+    let actual = verdict(accepted);
+    let report = serde_json::json!({"case": label, "expected": expected, "actual": actual});
+    let mismatch = format!("unexpected Rust verdict {label}: expected {expected}, got {actual}");
+    save_verdict(dir, inputs, &report)
+        .with_context(|| format!("{mismatch}, could not save inputs to {}", dir.display()))?;
+    anyhow::bail!("{mismatch}, see {}", dir.display())
+}
+
+fn save_verdict(dir: &Path, inputs: &Inputs, report: &serde_json::Value) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    for (file, data) in FILES.iter().zip(inputs) {
+        fs::write(dir.join(file), data)?;
+    }
+    fs::write(dir.join("verdict.json"), serde_json::to_vec(report)?)?;
+    Ok(())
+}
+
 fn lean(exe: &Path, label: &str, inputs: &Inputs, accepted: bool) -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let mut cmd = Command::new(exe);
@@ -216,7 +246,13 @@ pub fn run(opts: &Options, wasm: Option<&Candidate>) -> Result<()> {
             let result = check(opts, wasm, &label, &data).with_context(|| label.clone())?;
             let accepted = result[0] == 0;
             if let Some(expected) = verdict {
-                ensure!(accepted == expected, "unexpected Rust verdict {label}");
+                check_verdict(
+                    Path::new("tests/target/failures/rust"),
+                    &label,
+                    &data,
+                    expected,
+                    accepted,
+                )?;
             }
             if let Some(exe) = &lean_exe {
                 lean(exe, &label, &data, accepted)?;
@@ -264,5 +300,47 @@ pub fn run(opts: &Options, wasm: Option<&Candidate>) -> Result<()> {
     {
         fuzz(&exe, corpus)?;
     }
+    Ok(())
+}
+
+#[test]
+fn preserves_unexpected_verdict_inputs() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path().join("rust");
+    let mut inputs = vec![vec![1; 8], vec![2; 32], vec![3; 9]];
+    check_verdict(&dir, "guest/honest", &inputs, true, true)?;
+    assert!(!dir.exists());
+
+    for (label, accepted, expected, actual) in [
+        ("guest/honest", false, "accept", "reject"),
+        ("guest/public", true, "reject", "accept"),
+    ] {
+        let error = check_verdict(&dir, label, &inputs, !accepted, accepted).unwrap_err();
+        assert!(error.to_string().contains(label));
+        for (file, data) in FILES.iter().zip(&inputs) {
+            assert_eq!(fs::read(dir.join(file))?, *data);
+        }
+        let report: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.join("verdict.json"))?)?;
+        assert_eq!(
+            report,
+            serde_json::json!({"case": label, "expected": expected, "actual": actual})
+        );
+        inputs[1][0] ^= 1;
+    }
+    Ok(())
+}
+
+#[test]
+fn verdict_survives_write_failure() -> Result<()> {
+    let file = tempfile::NamedTempFile::new()?;
+    let inputs = vec![vec![1; 8], vec![2; 32], vec![3; 9]];
+    let error = check_verdict(file.path(), "guest/honest", &inputs, true, false).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("guest/honest: expected accept, got reject")
+    );
+    assert!(error.downcast_ref::<io::Error>().is_some());
     Ok(())
 }
