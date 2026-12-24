@@ -5,6 +5,7 @@ From Specs Require Import HashContract KeccakContract.
 Import ListNotations.
 Local Open Scope list_scope.
 From PQAI Require Import KeccakSteps KeccakGuards KeccakMemory KeccakOps KeccakRound KeccakIO.
+From PQAI Require Keccak.
 
 (* The digest module, as assembled from targets/hash/hash.wat. *)
 Definition i32c (z : Z) : basic_instruction := BI_const_num (VAL_int32 (I32.repr z)).
@@ -12,237 +13,113 @@ Definition i64c (z : Z) : basic_instruction := BI_const_num (VAL_int64 (I64.repr
 Definition load64 (off : N) := BI_load T_i64 None (Build_memarg off 3%N).
 Definition store64 (off : N) := BI_store T_i64 None (Build_memarg off 3%N).
 
-Definition digest_body : list basic_instruction := [
-i32c (-2);
-BI_local_get 0%N;
-i32c (7);
-BI_binop T_i32 (Binop_i BOI_and);
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_local_get 1%N;
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_local_get 0%N;
-i32c (0);
-BI_local_get 1%N;
-BI_binop T_i32 (Binop_i BOI_sub);
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_binop T_i32 (Binop_i BOI_or);
-BI_binop T_i32 (Binop_i BOI_and);
-BI_local_get 2%N;
-i32c (7);
-BI_binop T_i32 (Binop_i BOI_and);
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_local_get 3%N;
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_local_get 2%N;
-i32c (0);
-BI_local_get 3%N;
-BI_binop T_i32 (Binop_i BOI_sub);
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_binop T_i32 (Binop_i BOI_or);
-BI_binop T_i32 (Binop_i BOI_and);
-BI_binop T_i32 (Binop_i BOI_and);
-BI_local_get 4%N;
-i32c (7);
-BI_binop T_i32 (Binop_i BOI_and);
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_local_get 5%N;
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_local_get 4%N;
-i32c (0);
-BI_local_get 5%N;
-BI_binop T_i32 (Binop_i BOI_sub);
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_binop T_i32 (Binop_i BOI_or);
-BI_binop T_i32 (Binop_i BOI_and);
-BI_binop T_i32 (Binop_i BOI_and);
-BI_local_get 1%N;
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_local_get 3%N;
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_binop T_i32 (Binop_i BOI_or);
-BI_local_get 0%N;
-BI_local_get 2%N;
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_local_get 1%N;
-BI_local_get 2%N;
-BI_local_get 0%N;
-BI_binop T_i32 (Binop_i BOI_sub);
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_binop T_i32 (Binop_i BOI_and);
-BI_binop T_i32 (Binop_i BOI_or);
-BI_local_get 2%N;
-BI_local_get 0%N;
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_local_get 3%N;
-BI_local_get 0%N;
-BI_local_get 2%N;
-BI_binop T_i32 (Binop_i BOI_sub);
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_binop T_i32 (Binop_i BOI_and);
-BI_binop T_i32 (Binop_i BOI_or);
-BI_binop T_i32 (Binop_i BOI_and);
-BI_local_get 1%N;
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_local_get 5%N;
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_binop T_i32 (Binop_i BOI_or);
-BI_local_get 0%N;
-BI_local_get 4%N;
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_local_get 1%N;
-BI_local_get 4%N;
-BI_local_get 0%N;
-BI_binop T_i32 (Binop_i BOI_sub);
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_binop T_i32 (Binop_i BOI_and);
-BI_binop T_i32 (Binop_i BOI_or);
-BI_local_get 4%N;
-BI_local_get 0%N;
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_local_get 5%N;
-BI_local_get 0%N;
-BI_local_get 4%N;
-BI_binop T_i32 (Binop_i BOI_sub);
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_binop T_i32 (Binop_i BOI_and);
-BI_binop T_i32 (Binop_i BOI_or);
-BI_binop T_i32 (Binop_i BOI_and);
-BI_local_get 3%N;
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_local_get 5%N;
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_binop T_i32 (Binop_i BOI_or);
-BI_local_get 2%N;
-BI_local_get 4%N;
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_local_get 3%N;
-BI_local_get 4%N;
-BI_local_get 2%N;
-BI_binop T_i32 (Binop_i BOI_sub);
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_binop T_i32 (Binop_i BOI_and);
-BI_binop T_i32 (Binop_i BOI_or);
-BI_local_get 4%N;
-BI_local_get 2%N;
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_local_get 5%N;
-BI_local_get 2%N;
-BI_local_get 4%N;
-BI_binop T_i32 (Binop_i BOI_sub);
-BI_relop T_i32 (Relop_i (ROI_le SX_U));
-BI_binop T_i32 (Binop_i BOI_and);
-BI_binop T_i32 (Binop_i BOI_or);
-BI_binop T_i32 (Binop_i BOI_and);
-i32c (0);
-BI_relop T_i32 (Relop_i ROI_eq);
-BI_br_if 0%N;
-BI_drop;
-i32c (-1);
-BI_local_get 3%N;
-i32c (32);
-BI_relop T_i32 (Relop_i (ROI_lt SX_U));
-BI_local_get 5%N;
-i32c (400);
-BI_relop T_i32 (Relop_i (ROI_lt SX_U));
-BI_binop T_i32 (Binop_i BOI_or);
-BI_br_if 0%N;
-BI_drop;
-BI_local_get 4%N;
-i64c (0);
-store64 0;
-BI_local_get 4%N;
-i64c (0);
-store64 8;
-BI_local_get 4%N;
-i64c (0);
-store64 16;
-BI_local_get 4%N;
-i64c (0);
-store64 24;
-BI_local_get 4%N;
-i64c (0);
-store64 32;
-BI_local_get 4%N;
-i64c (0);
-store64 40;
-BI_local_get 4%N;
-i64c (0);
-store64 48;
-BI_local_get 4%N;
-i64c (0);
-store64 56;
-BI_local_get 4%N;
-i64c (0);
-store64 64;
-BI_local_get 4%N;
-i64c (0);
-store64 72;
-BI_local_get 4%N;
-i64c (0);
-store64 80;
-BI_local_get 4%N;
-i64c (0);
-store64 88;
-BI_local_get 4%N;
-i64c (0);
-store64 96;
-BI_local_get 4%N;
-i64c (0);
-store64 104;
-BI_local_get 4%N;
-i64c (0);
-store64 112;
-BI_local_get 4%N;
-i64c (0);
-store64 120;
-BI_local_get 4%N;
-i64c (0);
-store64 128;
-BI_local_get 4%N;
-i64c (0);
-store64 136;
-BI_local_get 4%N;
-i64c (0);
-store64 144;
-BI_local_get 4%N;
-i64c (0);
-store64 152;
-BI_local_get 4%N;
-i64c (0);
-store64 160;
-BI_local_get 4%N;
-i64c (0);
-store64 168;
-BI_local_get 4%N;
-i64c (0);
-store64 176;
-BI_local_get 4%N;
-i64c (0);
-store64 184;
-BI_local_get 4%N;
-i64c (0);
-store64 192;
-BI_local_get 0%N;
-BI_local_set 6%N;
-BI_local_get 1%N;
-BI_local_set 7%N;
-BI_local_get 4%N;
-i32c (200);
-BI_binop T_i32 (Binop_i BOI_add);
-BI_local_set 8%N;
-BI_block (BT_valtype None) [    BI_loop (BT_valtype None) [      BI_local_get 7%N;
+
+Definition digest_valid_expr : expr :=
+  let p := Get 0%N in let l := Get 1%N in let q := Get 2%N in let n := Get 3%N in
+  let r := Get 4%N in let k := Get 5%N in
+  let v := Bin Band (fits p l) (fits q n) in
+  let v := Bin Band v (fits r k) in
+  let v := Bin Band v (apart p l q n) in
+  let v := Bin Band v (apart p l r k) in
+  Bin Band v (apart q n r k).
+
+Definition digest_short_expr : expr :=
+  Bin Bor (Bin Lt (Get 3%N) (Lit 32)) (Bin Lt (Get 5%N) (Lit 400)).
+
+Definition digest_guards : list basic_instruction :=
+  Keccak.guard (-2) (zero digest_valid_expr) ++ Keccak.guard (-1) digest_short_expr.
+
+Definition zero_state : list basic_instruction := [
+    BI_local_get 4%N;
+    i64c (0);
+    store64 0;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 8;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 16;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 24;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 32;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 40;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 48;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 56;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 64;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 72;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 80;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 88;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 96;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 104;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 112;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 120;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 128;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 136;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 144;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 152;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 160;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 168;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 176;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 184;
+    BI_local_get 4%N;
+    i64c (0);
+    store64 192
+].
+
+Definition digest_setup : list basic_instruction := [
+    BI_local_get 0%N;
+    BI_local_set 6%N;
+    BI_local_get 1%N;
+    BI_local_set 7%N;
+    BI_local_get 4%N;
+    i32c (200);
+    BI_binop T_i32 (Binop_i BOI_add);
+    BI_local_set 8%N
+].
+
+Definition loop_body : list basic_instruction := [
+      BI_local_get 7%N;
       i32c (136);
       BI_relop T_i32 (Relop_i (ROI_lt SX_U));
       BI_br_if 1%N;
@@ -414,113 +291,120 @@ BI_block (BT_valtype None) [    BI_loop (BT_valtype None) [      BI_local_get 7%
       BI_binop T_i32 (Binop_i BOI_sub);
       BI_local_set 7%N;
       BI_br 0%N
-    ]
-  ];
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 0;
-store64 0;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 8;
-store64 8;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 16;
-store64 16;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 24;
-store64 24;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 32;
-store64 32;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 40;
-store64 40;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 48;
-store64 48;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 56;
-store64 56;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 64;
-store64 64;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 72;
-store64 72;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 80;
-store64 80;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 88;
-store64 88;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 96;
-store64 96;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 104;
-store64 104;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 112;
-store64 112;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 120;
-store64 120;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 128;
-store64 128;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 136;
-store64 136;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 144;
-store64 144;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 152;
-store64 152;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 160;
-store64 160;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 168;
-store64 168;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 176;
-store64 176;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 184;
-store64 184;
-BI_local_get 8%N;
-BI_local_get 4%N;
-load64 192;
-store64 192;
-BI_local_get 7%N;
-BI_local_set 9%N;
-BI_local_get 8%N;
-BI_local_set 10%N;
-BI_block (BT_valtype None) [    BI_loop (BT_valtype None) [      BI_local_get 9%N;
+].
+
+Definition main_block : basic_instruction :=
+    BI_block (BT_valtype None) [BI_loop (BT_valtype None) loop_body].
+
+Definition post_loop_prefix : list basic_instruction := [
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 0;
+    store64 0;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 8;
+    store64 8;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 16;
+    store64 16;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 24;
+    store64 24;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 32;
+    store64 32;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 40;
+    store64 40;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 48;
+    store64 48;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 56;
+    store64 56;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 64;
+    store64 64;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 72;
+    store64 72;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 80;
+    store64 80;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 88;
+    store64 88;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 96;
+    store64 96;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 104;
+    store64 104;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 112;
+    store64 112;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 120;
+    store64 120;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 128;
+    store64 128;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 136;
+    store64 136;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 144;
+    store64 144;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 152;
+    store64 152;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 160;
+    store64 160;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 168;
+    store64 168;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 176;
+    store64 176;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 184;
+    store64 184;
+    BI_local_get 8%N;
+    BI_local_get 4%N;
+    load64 192;
+    store64 192;
+    BI_local_get 7%N;
+    BI_local_set 9%N;
+    BI_local_get 8%N;
+    BI_local_set 10%N
+].
+
+Definition tail_body : list basic_instruction := [
+      BI_local_get 9%N;
       BI_testop T_i32 TO_eqz;
       BI_br_if 1%N;
       BI_local_get 10%N;
@@ -543,50 +427,58 @@ BI_block (BT_valtype None) [    BI_loop (BT_valtype None) [      BI_local_get 9%
       BI_binop T_i32 (Binop_i BOI_sub);
       BI_local_set 9%N;
       BI_br 0%N
-    ]
-  ];
-BI_local_get 10%N;
-BI_local_get 10%N;
-BI_load T_i32 (Some (Tp_i8, SX_U)) (Build_memarg 0%N 0%N);
-i32c (1);
-BI_binop T_i32 (Binop_i BOI_xor);
-BI_store T_i32 (Some Tp_i8) (Build_memarg 0%N 0%N);
-BI_local_get 8%N;
-i32c (135);
-BI_binop T_i32 (Binop_i BOI_add);
-BI_local_set 11%N;
-BI_local_get 11%N;
-BI_local_get 11%N;
-BI_load T_i32 (Some (Tp_i8, SX_U)) (Build_memarg 0%N 0%N);
-i32c (128);
-BI_binop T_i32 (Binop_i BOI_xor);
-BI_store T_i32 (Some Tp_i8) (Build_memarg 0%N 0%N);
-BI_local_get 8%N;
-i32c (200);
-BI_local_get 4%N;
-i32c (200);
-i32c (0);
-i32c (0);
-BI_call 0%N;
-BI_drop;
-BI_local_get 2%N;
-BI_local_get 4%N;
-load64 0;
-store64 0;
-BI_local_get 2%N;
-BI_local_get 4%N;
-load64 8;
-store64 8;
-BI_local_get 2%N;
-BI_local_get 4%N;
-load64 16;
-store64 16;
-BI_local_get 2%N;
-BI_local_get 4%N;
-load64 24;
-store64 24;
-i32c (32)
 ].
+
+Definition tail_block : basic_instruction :=
+    BI_block (BT_valtype None) [BI_loop (BT_valtype None) tail_body].
+
+Definition digest_output : list basic_instruction := [
+    BI_local_get 10%N;
+    BI_local_get 10%N;
+    BI_load T_i32 (Some (Tp_i8, SX_U)) (Build_memarg 0%N 0%N);
+    i32c (1);
+    BI_binop T_i32 (Binop_i BOI_xor);
+    BI_store T_i32 (Some Tp_i8) (Build_memarg 0%N 0%N);
+    BI_local_get 8%N;
+    i32c (135);
+    BI_binop T_i32 (Binop_i BOI_add);
+    BI_local_set 11%N;
+    BI_local_get 11%N;
+    BI_local_get 11%N;
+    BI_load T_i32 (Some (Tp_i8, SX_U)) (Build_memarg 0%N 0%N);
+    i32c (128);
+    BI_binop T_i32 (Binop_i BOI_xor);
+    BI_store T_i32 (Some Tp_i8) (Build_memarg 0%N 0%N);
+    BI_local_get 8%N;
+    i32c (200);
+    BI_local_get 4%N;
+    i32c (200);
+    i32c (0);
+    i32c (0);
+    BI_call 0%N;
+    BI_drop;
+    BI_local_get 2%N;
+    BI_local_get 4%N;
+    load64 0;
+    store64 0;
+    BI_local_get 2%N;
+    BI_local_get 4%N;
+    load64 8;
+    store64 8;
+    BI_local_get 2%N;
+    BI_local_get 4%N;
+    load64 16;
+    store64 16;
+    BI_local_get 2%N;
+    BI_local_get 4%N;
+    load64 24;
+    store64 24;
+    i32c (32)
+].
+
+Definition digest_body : list basic_instruction :=
+  digest_guards ++ zero_state ++ digest_setup ++ [main_block] ++
+  post_loop_prefix ++ [tail_block] ++ digest_output.
 
 Definition digest_function :=
   Build_module_func 0%N (repeat (T_num T_i32) 6) digest_body.
@@ -598,6 +490,38 @@ Definition digest_module :=
 
 Lemma module_parses : run_parse_module hash_bytes = Some digest_module.
 Proof. vm_compute. reflexivity. Qed.
+
+Lemma digest_valid_ok p l q n r k :
+  decides (eval [p;l;q;n;r;k] digest_valid_expr)
+          (HashContract.digest_regions p l q n r k).
+Proof.
+  set (args := [p;l;q;n;r;k]).
+  pose proof (both _ _ _ _
+    (both _ _ _ _
+      (both _ _ _ _
+        (both _ _ _ _
+          (both _ _ _ _
+            (fits_ok args (Get 0%N) (Get 1%N))
+            (fits_ok args (Get 2%N) (Get 3%N)))
+          (fits_ok args (Get 4%N) (Get 5%N)))
+        (apart_ok args (Get 0%N) (Get 1%N) (Get 2%N) (Get 3%N)))
+      (apart_ok args (Get 0%N) (Get 1%N) (Get 4%N) (Get 5%N)))
+    (apart_ok args (Get 2%N) (Get 3%N) (Get 4%N) (Get 5%N))) as H.
+  unfold decides, HashContract.digest_regions in *.
+  destruct H as [[E T]|[E T]]; [left|right]; split; try exact E;
+    unfold args in T; cbn [eval nth N.to_nat Pos.to_nat] in T; tauto.
+Qed.
+
+Lemma digest_short_ok p l q n r k :
+  decides (eval [p;l;q;n;r;k] digest_short_expr)
+          (I32.unsigned n < 32 \/ I32.unsigned k < 400)%Z.
+Proof.
+  set (args := [p;l;q;n;r;k]).
+  unfold digest_short_expr. change (eval args digest_short_expr) with
+    (calc Bor (calc Lt (eval args (Get 3%N)) (eval args (Lit 32)))
+              (calc Lt (eval args (Get 5%N)) (eval args (Lit 400)))).
+  fold args. apply either; [apply less|apply less].
+Qed.
 
 Lemma digest_interface_ok : HashContract.digest_interface digest_module.
 Proof.
@@ -620,7 +544,6 @@ Proof.
       split; [reflexivity|reflexivity].
 Qed.
 
-From PQAI Require Keccak.
 
 Section Witness.
 Context {hfc : host_function_class} {memory : BlockUpdateMemory}
@@ -671,3 +594,95 @@ Proof.
       * constructor.
 Qed.
 End Witness.
+
+Section Main.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory} {runtime : @host hfc memory}.
+
+Definition digest_goal (hs : host_state) (caller : frame) (s : store_record) (ma : memaddr)
+    (p l q n r k : FieldEContract.I32.int) : state -> Prop :=
+  fun final => exists t result,
+    final = (hs, t, caller, v_to_e_list [KeccakContract.word result]) /\
+    HashContract.digest_outcome ma p l q n r k s t result.
+
+Lemma digest_correct_forall s inst a ma
+    (HL : HashContract.digest_linked digest_module Keccak.keccak_module s inst a ma)
+    hs caller p l q n r k :
+  KeccakContract.finishes (digest_goal hs caller s ma p l q n r k)
+    (hs, s, caller, v_to_e_list (List.map KeccakContract.word [p;l;q;n;r;k]) ++ [AI_invoke a]).
+Proof.
+  unfold HashContract.digest_linked in HL.
+  destruct HL as (HL1 & ki & ka & HL2 & HMAP).
+  unfold FieldEContract.linked in HL1.
+  destruct HL1 as (_ & (imported & own & Efuncs & Himp & Hown) & E_mems & Hmem & Hexport).
+  destruct Hexport as (exi & Hexp & Haddr).
+  unfold FieldEContract.exported_as in Hexp.
+  cbn [digest_module mod_exports] in Hexp.
+  destruct Hexp as [Heq | Hin].
+  2: destruct Hin.
+  assert (Hd := f_equal (@modexp_desc) Heq). injection Hd as Hd. subst exi.
+  assert (Hfi : FieldEContract.function_imports digest_module = [0%N]) by reflexivity.
+  rewrite Hfi in Himp.
+  inversion Himp as [| ty0 addr0 rt ra H0 Hrest]; subst.
+  inversion Hrest; subst.
+  assert (Hmf : mod_funcs digest_module = [digest_function]) by reflexivity.
+  rewrite Hmf in Hown.
+  inversion Hown as [| fn0 oaddr r1 r2 Hown0 Hrest2]; subst.
+  inversion Hrest2; subst.
+  rewrite Efuncs in Haddr. cbn in Haddr.
+  injection Haddr as Haeq. subst a.
+  assert (Hmimp : mod_imports digest_module = [FieldEContract.memory_import; HashContract.permute_import 0%N]) by reflexivity.
+  rewrite Hmimp in HMAP. rewrite Hfi in HMAP.
+  rewrite Efuncs in HMAP. cbn in HMAP.
+  assert (Hka : addr0 = ka).
+  { inversion HMAP as [| im ad r3 r4 Himp0 Hrest3]; subst.
+    apply Himp0. reflexivity. }
+  subst addr0.
+  destruct H0 as (fnx & Hfnx & Hclx).
+  cbn [mod_types digest_module] in Hclx.
+  destruct Hown0 as (ty0 & Hty0 & Hfn0).
+  cbn [modfunc_type digest_function mod_types digest_module] in Hty0.
+  injection Hty0 as Hty0. subst ty0.
+  (* open the native call *)
+  eapply (Termination.native_call
+            (KeccakContract.finishes (digest_goal hs caller s ma p l q n r k))
+            (KeccakContract.step (digest_goal hs caller s ma p l q n r k)))
+    with (args := List.map KeccakContract.word [p;l;q;n;r;k])
+         (defaults := repeat (VAL_num (bitzero T_i32)) 6);
+    [ exact Hfn0 | reflexivity | reflexivity | ].
+  (* guard -2 *)
+  assert (Hb1 : digest_body = Keccak.guard (-2) (zero digest_valid_expr) ++
+                  (Keccak.guard (-1) digest_short_expr ++
+                   (zero_state ++ digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))).
+  { unfold digest_body, digest_guards. rewrite <- app_assoc. reflexivity. }
+  rewrite Hb1.
+  eapply (Keccak.guard_run (digest_goal hs caller s ma p l q n r k) hs s caller
+            (Build_frame (List.map KeccakContract.word [p;l;q;n;r;k] ++
+                         repeat (VAL_num (bitzero T_i32)) 6) inst)
+            (repeat (VAL_num (bitzero T_i32)) 6) [p;l;q;n;r;k] (-2)
+            (zero digest_valid_expr)
+            (Keccak.guard (-1) digest_short_expr ++
+             (zero_state ++ digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))
+            (~ HashContract.digest_regions p l q n r k)
+            (HashContract.digest_regions p l q n r k)).
+  - reflexivity.
+  - vm_compute. repeat split; lia.
+  - cbn [eval zero].
+    destruct (digest_valid_ok p l q n r k) as [[E V]|[E V]]; rewrite E; [right|left]; now split.
+  - intro Hn. exists s, (I32.repr (-2)). split; [reflexivity|]. left. auto.
+  - intro V.
+    eapply (Keccak.guard_run (digest_goal hs caller s ma p l q n r k) hs s caller
+              (Build_frame (List.map KeccakContract.word [p;l;q;n;r;k] ++
+                           repeat (VAL_num (bitzero T_i32)) 6) inst)
+              (repeat (VAL_num (bitzero T_i32)) 6) [p;l;q;n;r;k] (-1)
+              digest_short_expr
+              (zero_state ++ digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output)
+              (I32.unsigned n < 32 \/ I32.unsigned k < 400)%Z
+              (~ (I32.unsigned n < 32 \/ I32.unsigned k < 400)%Z)).
+    + reflexivity.
+    + vm_compute. repeat split; lia.
+    + exact (digest_short_ok p l q n r k).
+    + intros Hs. exists s, (I32.repr (-1)). split; [reflexivity|]. right; left. auto.
+    + intro Hns.
+      Show.
+Abort.
+End Main.
