@@ -192,9 +192,18 @@ fn cases(id: &str, c: &mut Cases) -> Result<()> {
             c.abi_error(&format!("region-{region}-off-by-{shift}"), regions, -2);
         }
     }
+    // The same rule for two regions at once. Two starts that are off by four add
+    // up to a multiple of eight.
+    for (i, j) in [(0, 1), (0, 2), (1, 2)] {
+        let mut regions = [[0, 16], [24, 0], [48, 0]];
+        regions[i][0] += 4;
+        regions[j][0] += 4;
+        c.abi_error(&format!("regions-{i}-{j}-off-by-4"), regions, -2);
+    }
     c.abi_error("input-past-4g", [[4294967288, 16], [0, 0], [0, 0]], -2);
     c.abi_error("output-past-4g", [[0, 16], [4294967288, 16], [16, 0]], -2);
     c.abi_error("scratch-past-4g", [[0, 16], [16, 0], [24, 4294967280]], -2);
+    c.abi_error("output-1-past-4g", [[0, 16], [4294967288, 9], [0, 0]], -2);
     // The first 19 output bytes end below 4 GiB. The declared capacity does not.
     c.abi_error(
         "spare-capacity-past-4g",
@@ -222,6 +231,33 @@ fn cases(id: &str, c: &mut Cases) -> Result<()> {
         [[0, 16], [2147483648, 16], [16, 4294967280]],
         -2,
     );
+    // A small region can lie strictly inside another one. A check of the first
+    // and last byte of the outer region alone misses it.
+    c.abi_error("output-inside-input", [[0, 16], [8, 4], [0, 0]], -2);
+    c.abi_error("scratch-inside-input", [[0, 16], [0, 0], [8, 4]], -2);
+    c.abi_error("scratch-inside-output", [[0, 16], [16, 18], [24, 4]], -2);
+    for (i, j) in [(0, 1), (0, 2), (1, 2)] {
+        let mut overlap = |first: [u32; 2], [start, length]: [u32; 2], other: u32| {
+            let mut regions = [[other, 16], [other, 0], [other, 0]];
+            regions[i] = first;
+            regions[j] = [start, length];
+            c.abi_error(&format!("overlap-{i}-{j}-{start}-{length}"), regions, -2);
+        };
+        // The second region starts before, with or after the first, and ends
+        // before, with or after it, each time with the smallest length.
+        for (start, lengths) in [(0, [9, 24, 25]), (8, [1, 16, 17]), (16, [1, 8, 9])] {
+            for length in lengths {
+                overlap([8, 16], [start, length], 40);
+            }
+        }
+        // Addresses above 2^31 are negative as signed numbers, and an end of
+        // 2^32 is zero in 32 bits.
+        overlap([2147483672, 16], [2147483664, 16], 0);
+        overlap([4294967280, 16], [4294967288, 1], 0);
+    }
+    // Output and scratch share one byte: the last of nine, or the only one.
+    c.abi_error("scratch-at-last-byte", [[16, 16], [0, 9], [8, 1]], -2);
+    c.abi_error("one-byte-output", [[16, 16], [0, 1], [0, 8]], -2);
     // These regions are valid. The filler they hold is no admitted pair, and
     // even its one-byte rejection needs the full capacity.
     c.abi_error("rejection-needs-capacity", [[0, 16], [16, 18], [40, 8]], -1);
@@ -234,7 +270,24 @@ fn cases(id: &str, c: &mut Cases) -> Result<()> {
     c.abi_error("scratch-output-input", [[32, 16], [16, 16], [0, 16]], -1);
     c.abi_error("input-scratch-output", [[0, 16], [24, 18], [16, 8]], -1);
     c.abi_error("scratch-input-output", [[16, 16], [32, 18], [0, 16]], -1);
+    // Valid regions high in memory: an end of 2^32, two orders above 2^31, and
+    // a scratch longer than 2^31.
     c.abi_error("input-ends-at-4g", [[4294967280, 16], [0, 18], [24, 0]], -1);
+    c.abi_error(
+        "high-output-input-scratch",
+        [[2147483672, 16], [2147483648, 1], [2147483688, 1]],
+        -1,
+    );
+    c.abi_error(
+        "high-scratch-input-output",
+        [[2147483672, 16], [2147483688, 1], [2147483648, 1]],
+        -1,
+    );
+    c.abi_error(
+        "long-scratch",
+        [[2147483688, 16], [2147483672, 1], [0, 2147483656]],
+        -1,
+    );
     c.seeded(|sample| {
         let bytes = sample.bytes(0, 16);
         let word = |i: usize| u64::from_le_bytes(bytes[8 * i..8 * i + 8].try_into().unwrap());
