@@ -595,6 +595,60 @@ Proof.
 Qed.
 End Witness.
 
+Fixpoint zeros (j n : nat) : list basic_instruction :=
+  match n with
+  | O => []
+  | S k => BI_local_get 4%N :: i64c 0 :: store64 (N.of_nat (8 * j)) :: zeros (S j) k
+  end.
+
+Lemma zeros_eq_zero_state : zeros 0 25 = zero_state.
+Proof. vm_compute. reflexivity. Qed.
+
+Section Zeros.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory} {runtime : @host hfc memory}.
+
+Lemma zeros_run (goal : state -> Prop) hs caller inner ma r tail :
+  lookup_N (f_locs inner) 4%N = Some (word r) ->
+  inst_mems (f_inst inner) = [ma] ->
+  forall n j s m,
+  lookup_N (s_mems s) ma = Some m ->
+  (offset r + N.of_nat (8 * (j + n)) <= mem_length m)%N ->
+  (forall t m', untouched ma s t -> lookup_N (s_mems t) ma = Some m' ->
+     meminst_type m' = meminst_type m -> mem_length m' = mem_length m ->
+     slice m' (offset r + N.of_nat (8 * j))%N (encode (repeat (I64.repr 0) n)) ->
+     (forall i, (i < offset r + N.of_nat (8 * j) \/
+        offset r + N.of_nat (8 * (j + n)) <= i)%N ->
+        mem_lookup i (meminst_data m') = mem_lookup i (meminst_data m)) ->
+     finishes goal (running hs t caller inner tail)) ->
+  finishes goal (running hs s caller inner (to_e_list (zeros j n) ++ tail)).
+Proof.
+  intros Q Mi.
+  induction n as [|n IH]; intros j s m Ms B H.
+  - cbn [zeros to_e_list]. cbn.
+    apply (H s m); try reflexivity; try assumption.
+    + unfold untouched. repeat split; auto.
+    + intros i E. cbn in E. lia.
+  - cbn [zeros] in *. cbn [List.length] in B.
+    destruct (store_word s (f_inst inner) ma m (offset r) (N.of_nat (8 * j)) (I64.repr 0) Mi Ms ltac:(lia))
+      as (u & mu & W & U & Mu & T & L & X & O).
+    apply (local_get_code _ (step _) hs s caller inner [] 4%N (word r)); [exact Q|].
+    apply (store_code _ hs s u caller inner [] r (N.of_nat (8 * j)) (I64.repr 0)); [exact W|].
+    cbn [v_to_e_list app].
+    apply (IH (S j) u mu Mu ltac:(rewrite L; replace (S j + n) with (j + S n) by lia; exact B)).
+    intros t mt Ut Mt Tt Lt Y R.
+    apply (H t mt); [eapply untouched_trans; eassumption|exact Mt|congruence|congruence| |].
+    + change (slice mt (offset r + N.of_nat (8 * j))%N
+                (limb_bytes (I64.repr 0) ++ encode (repeat (I64.repr 0) n))).
+      apply slice_app.
+      * intros i E. change (i < 8) in E. rewrite R by lia. exact (X i E).
+      * change (List.length (limb_bytes (I64.repr 0))) with 8.
+        replace (offset r + N.of_nat (8 * j) + N.of_nat 8)%N with
+          (offset r + N.of_nat (8 * S j))%N by lia. exact Y.
+    + intros i E. cbn [List.length] in E. rewrite R by lia. apply O. lia.
+Qed.
+End Zeros.
+
+
 Section Main.
 Context {hfc : host_function_class} {memory : BlockUpdateMemory} {runtime : @host hfc memory}.
 
