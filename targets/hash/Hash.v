@@ -646,6 +646,92 @@ Proof.
           (offset r + N.of_nat (8 * S j))%N by lia. exact Y.
     + intros i E. cbn [List.length] in E. rewrite R by lia. apply O. lia.
 Qed.
+Lemma set_step32 (goal : state -> Prop) hs s caller inner updated vs j w tail :
+  f_inst updated = f_inst inner ->
+  N.to_nat j < List.length (f_locs inner) ->
+  (forall d, f_locs updated = seq.set_nth d (f_locs inner) (N.to_nat j) (word w)) ->
+  finishes goal (running hs s caller updated (v_to_e_list vs ++ tail)) ->
+  finishes goal (running hs s caller inner
+    (v_to_e_list vs ++ v_to_e (word w) :: AI_basic (BI_local_set j) :: tail)).
+Proof.
+  intros Hi Hj Hl.
+  eapply outer_step with (i := AI_basic (BI_local_set j)); [|exact I| |].
+  - rewrite focus_values. reflexivity.
+  - exact (local_set_step (hs,s) inner updated j (word w) (word w) vs tail Hi Hj (Hl _)).
+  - intros hs' s' f' es' Hstep.
+    assert (Hf : focus (v_to_e_list vs ++ v_to_e (word w) :: AI_basic (BI_local_set j) :: tail) =
+      Some (v_to_e_list vs ++ [v_to_e (word w)], AI_basic (BI_local_set j), tail))
+      by (rewrite focus_values; reflexivity).
+    destruct (set_focus _ _ _ _ _ _ _ _ Hstep _ _ _ Hf)
+      as (-> & -> & Hinst & below & v & d & Hb & -> & Hlocs).
+    apply app_inj_tail in Hb as [<- Hv].
+    assert (v = word w) by (destruct v as [n|n|r]; [now injection Hv as <-|discriminate|destruct r; discriminate]).
+    subst v. specialize (Hl d). destruct f', updated. cbn in *. repeat split; congruence.
+Qed.
+
+(* The frame after the setup instructions: local 6 = input pointer,
+   local 7 = remaining length, local 8 = pointer to the working state. *)
+Definition dz : value := VAL_num (bitzero T_i32).
+
+Lemma digest_setup_run (goal : state -> Prop) hs s caller inst p l q n r k rest :
+  finishes goal (running hs s caller
+      (Build_frame (map word [p;l;q;n;r;k] ++
+                    [word p; word l; word (I32.add r (I32.repr 200))] ++
+                    repeat dz 3) inst) rest) ->
+  finishes goal (running hs s caller
+      (Build_frame (map word [p;l;q;n;r;k] ++ repeat dz 6) inst)
+      (to_e_list digest_setup ++ rest)).
+Proof.
+  intro H.
+  pose (A := map word [p;l;q;n;r;k]).
+  pose (inner0 := Build_frame (A ++ repeat dz 6) inst).
+  pose (inner1 := Build_frame (A ++ [word p] ++ repeat dz 5) inst).
+  pose (inner2 := Build_frame (A ++ [word p; word l] ++ repeat dz 4) inst).
+  pose (inner3 := Build_frame (A ++ [word p; word l; word (I32.add r (I32.repr 200))] ++ repeat dz 3) inst).
+  change (finishes goal (running hs s caller inner0 (to_e_list digest_setup ++ rest))).
+  cbn [digest_setup to_e_list].
+  (* local.get 0 *)
+  eapply (Termination.local_get_code _ (KeccakContract.step _) hs s caller inner0 [] 0%N (word p)).
+  { cbn [lookup_N f_locs inner0 A]. reflexivity. }
+  (* local.set 6 *)
+  eapply (set_step32 goal hs s caller inner0 inner1 [] 6%N p _).
+  { reflexivity. }
+  { cbn [f_locs inner0 A]. vm_compute. lia. }
+  { intro d. cbn [f_locs inner1 inner0 A]. reflexivity. }
+  change (finishes goal (running hs s caller inner1
+      (v_to_e_list [] ++ to_e_list (BI_local_get 1%N :: BI_local_set 7%N ::
+         BI_local_get 4%N :: BI_const_num (VAL_int32 (I32.repr 200)) ::
+         BI_binop T_i32 (Binop_i BOI_add) :: BI_local_set 8%N :: nil) ++ rest))).
+  (* local.get 1 *)
+  eapply (Termination.local_get_code _ (KeccakContract.step _) hs s caller inner1 [] 1%N (word l)).
+  { cbn [lookup_N f_locs inner1 A]. reflexivity. }
+  (* local.set 7 *)
+  eapply (set_step32 goal hs s caller inner1 inner2 [] 7%N l _).
+  { reflexivity. }
+  { cbn [f_locs inner1 A]. vm_compute. lia. }
+  { intro d. cbn [f_locs inner2 inner1 A]. reflexivity. }
+  change (finishes goal (running hs s caller inner2
+      (v_to_e_list [] ++ to_e_list (BI_local_get 4%N :: BI_const_num (VAL_int32 (I32.repr 200)) ::
+         BI_binop T_i32 (Binop_i BOI_add) :: BI_local_set 8%N :: nil) ++ rest))).
+  (* local.get 4 *)
+  eapply (Termination.local_get_code _ (KeccakContract.step _) hs s caller inner2 [] 4%N (word r)).
+  { cbn [lookup_N f_locs inner2 A]. reflexivity. }
+  change (finishes goal (running hs s caller inner2
+      (v_to_e_list [] ++ i32_value r ::
+         AI_basic (BI_const_num (VAL_int32 (I32.repr 200))) ::
+         AI_basic (BI_binop T_i32 (Binop_i BOI_add)) :: to_e_list (BI_local_set 8%N :: nil) ++ rest))).
+  (* i32.add *)
+  eapply (binop_i32_code _ hs s caller inner2 [] r (I32.repr 200) BOI_add (I32.add r (I32.repr 200)) _).
+  { reflexivity. }
+  (* local.set 8 *)
+  eapply (set_step32 goal hs s caller inner2 inner3 [] 8%N (I32.add r (I32.repr 200)) _).
+  { reflexivity. }
+  { cbn [f_locs inner2 A]. vm_compute. lia. }
+  { intro d. cbn [f_locs inner3 inner2 A]. reflexivity. }
+  rewrite <- (app_nil_l rest).
+  exact H.
+Qed.
+
 End Zeros.
 
 
