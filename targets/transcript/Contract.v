@@ -525,7 +525,7 @@ Definition read (transcript_bytes e_bytes keccak_bytes hash_bytes : list Byte.by
     forall (hfc : host_function_class) (memory : BlockUpdateMemory)
            (runtime : @host hfc memory), @read_correct hfc memory runtime m em km hm.
 
-Definition accepted transcript_bytes e_bytes keccak_bytes hash_bytes :=
+Definition accepted (transcript_bytes e_bytes keccak_bytes hash_bytes k_bytes : list Byte.byte) :=
   cursor transcript_bytes e_bytes /\
   sponge transcript_bytes e_bytes keccak_bytes hash_bytes /\
   read transcript_bytes e_bytes keccak_bytes hash_bytes.
