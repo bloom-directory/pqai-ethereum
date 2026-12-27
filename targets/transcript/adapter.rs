@@ -33,6 +33,9 @@ fn reference(id: &str, args: &[Vec<u8>]) -> Result<Vec<u8>> {
     if id == "transcript.sponge" {
         return sponge_reference(args);
     }
+    if id == "transcript.read" {
+        return read_reference(args);
+    }
     ensure!(id == "transcript.cursor" && args.len() == 2 && args[1].len() % 4 == 0);
     let commands = args[1]
         .chunks_exact(4)
@@ -87,6 +90,9 @@ fn inputs(proof: Vec<u8>, plan: &[u32]) -> Vec<Vec<u8>> {
 fn cases(id: &str, c: &mut Cases) -> Result<()> {
     if id == "transcript.sponge" {
         return sponge_cases(c);
+    }
+    if id == "transcript.read" {
+        return read_cases(c);
     }
     ensure!(id == "transcript.cursor");
     let mixed = inputs((0..64).collect(), &[8, SCALAR, 8, SCALAR]);
@@ -304,5 +310,255 @@ fn sponge_cases(c: &mut Cases) -> Result<()> {
         }
         push(&mut input, SAMPLE, &[]);
         vec![input]
+    })
+}
+
+const READ_SAMPLE: u32 = 0;
+const READ_SCALAR: u32 = 1;
+const READ_DIGEST: u32 = 2;
+const READ_SCALARS: u32 = 3;
+
+fn read_cmd(record: &[u8]) -> (u32, u32) {
+    (
+        u32::from_le_bytes(record[..4].try_into().unwrap()),
+        u32::from_le_bytes(record[4..8].try_into().unwrap()),
+    )
+}
+
+fn read_reference(args: &[Vec<u8>]) -> Result<Vec<u8>> {
+    ensure!(args.len() == 2);
+    let proof = &args[0];
+    let plan = &args[1];
+    ensure!(plan.len() >= 64 && (plan.len() - 64) % 8 == 0);
+    let records = plan[64..].chunks_exact(8);
+    for record in records.clone() {
+        let (op, _) = read_cmd(record);
+        ensure!(op <= READ_SCALARS, "unknown read command {op}");
+    }
+    let mut t = Transcript::new(
+        proof,
+        Digest(plan[..32].try_into()?),
+        Digest(plan[32..64].try_into()?),
+        true,
+    );
+    let mut out = vec![0u8];
+    let mut recorded = Vec::new();
+    for record in records {
+        let (op, arg) = read_cmd(record);
+        match op {
+            READ_SAMPLE => {
+                let c = t.sample();
+                out.extend_from_slice(&(t.scalars_read() as u32).to_le_bytes());
+                out.extend_from_slice(&c.to_bytes());
+            }
+            READ_SCALAR => match t.next_scalar() {
+                Ok(x) => {
+                    recorded.push(x);
+                    out.extend_from_slice(&(t.scalars_read() as u32).to_le_bytes());
+                    out.extend_from_slice(&x.to_bytes());
+                }
+                Err(VerifierError::ProofExhausted) => return Ok(vec![1]),
+                Err(e) => bail!("unexpected next_scalar error: {e:?}"),
+            },
+            READ_DIGEST => match t.next_digest() {
+                Ok(d) => {
+                    let (lo, hi) = d.halves();
+                    recorded.push(lo);
+                    recorded.push(hi);
+                    out.extend_from_slice(&(t.scalars_read() as u32).to_le_bytes());
+                    out.extend_from_slice(&lo.to_bytes());
+                    out.extend_from_slice(&hi.to_bytes());
+                }
+                Err(VerifierError::ProofExhausted) => return Ok(vec![1]),
+                Err(e) => bail!("unexpected next_digest error: {e:?}"),
+            },
+            READ_SCALARS => {
+                let max_possible = proof.len() / 24;
+                let count = if (arg as usize) > max_possible {
+                    max_possible + 1
+                } else {
+                    arg as usize
+                };
+                match t.next_scalars(count) {
+                    Ok(xs) => {
+                        recorded.extend_from_slice(&xs);
+                        out.extend_from_slice(&(t.scalars_read() as u32).to_le_bytes());
+                        for x in xs {
+                            out.extend_from_slice(&x.to_bytes());
+                        }
+                    }
+                    Err(VerifierError::ProofExhausted) => return Ok(vec![1]),
+                    Err(e) => bail!("unexpected next_scalars error: {e:?}"),
+                }
+            }
+            _ => unreachable!(),
+        }
+    }
+    let read = match t.finish() {
+        Ok(r) => r,
+        Err(VerifierError::ProofNotConsumed) => return Ok(vec![2]),
+        Err(e) => bail!("unexpected finish error: {e:?}"),
+    };
+    ensure!(read.scalars == recorded);
+    Ok(out)
+}
+
+fn push_read(plan: &mut Vec<u8>, op: u32, arg: u32) {
+    plan.extend_from_slice(&op.to_le_bytes());
+    plan.extend_from_slice(&arg.to_le_bytes());
+}
+
+fn read_cases(c: &mut Cases) -> Result<()> {
+    let seed: Vec<u8> = (0..64).collect();
+    let proof: Vec<u8> = (64..168).collect();
+    let mut plan = seed.clone();
+    push_read(&mut plan, READ_SCALAR, 0);
+    push_read(&mut plan, READ_SCALARS, 2);
+    push_read(&mut plan, READ_DIGEST, 0);
+    push_read(&mut plan, READ_SCALARS, 0);
+    push_read(&mut plan, READ_SAMPLE, 0);
+    push_read(&mut plan, READ_SAMPLE, 0);
+
+    let d = Digest(proof[72..104].try_into().unwrap());
+    let (lo, hi) = d.halves();
+    let mut expected = vec![0u8];
+    expected.extend_from_slice(&1u32.to_le_bytes());
+    expected.extend_from_slice(&proof[0..24]);
+    expected.extend_from_slice(&3u32.to_le_bytes());
+    expected.extend_from_slice(&proof[24..72]);
+    expected.extend_from_slice(&5u32.to_le_bytes());
+    expected.extend_from_slice(&lo.to_bytes());
+    expected.extend_from_slice(&hi.to_bytes());
+    expected.extend_from_slice(&5u32.to_le_bytes());
+    let challenges: Vec<u8> = [
+        0xd3d0_b763_db43_ac26,
+        0x2c3c_e140_b5fc_0dcc,
+        0x02e6_bf7c_9c8c_35da,
+        0xb9bc_28fd_7a73_1f5f,
+        0xd4ed_0183_97f7_49db,
+        0x0ef8_a2f3_98a7_8683,
+    ]
+    .into_iter()
+    .flat_map(u64::to_le_bytes)
+    .collect();
+    expected.extend_from_slice(&5u32.to_le_bytes());
+    expected.extend_from_slice(&challenges[0..24]);
+    expected.extend_from_slice(&5u32.to_le_bytes());
+    expected.extend_from_slice(&challenges[24..48]);
+
+    c.example(Positive, vec![proof.clone(), plan.clone()], Known(expected.clone()))?;
+    c.probe(vec![proof.clone(), plan.clone()], expected.len() as u32, 448)?;
+
+    // Ignored count arguments on non-slice commands must not alter output.
+    let mut ignored = seed.clone();
+    push_read(&mut ignored, READ_SCALAR, 0xdead_beef);
+    push_read(&mut ignored, READ_SCALARS, 2);
+    push_read(&mut ignored, READ_DIGEST, 0xffff_ffff);
+    push_read(&mut ignored, READ_SCALARS, 0);
+    push_read(&mut ignored, READ_SAMPLE, 42);
+    push_read(&mut ignored, READ_SAMPLE, 99);
+    c.example(Boundary, vec![proof.clone(), ignored], Known(expected.clone()))?;
+
+    // Swapping digest halves changes both recorded halves and challenges.
+    let mut swapped_digest = proof.clone();
+    swapped_digest[72..104].rotate_left(16);
+    c.example(Negative, vec![swapped_digest, plan.clone()], Forbidden(expected.clone()))?;
+
+    // Empty proof and empty plan succeed with [0]; trailing byte fails with [2].
+    c.example(Boundary, vec![vec![], seed.clone()], Known(vec![0]))?;
+    c.example(Negative, vec![vec![1], seed.clone()], Known(vec![2]))?;
+
+    // Truncating proof at any byte triggers ProofExhausted; appending triggers ProofNotConsumed.
+    let mut short = proof.clone();
+    short.pop();
+    c.example(Negative, vec![short, plan.clone()], Known(vec![1]))?;
+    let mut long = proof.clone();
+    long.push(0);
+    c.example(Negative, vec![long, plan.clone()], Known(vec![2]))?;
+
+    // Every truncation of a single scalar (0..24) and single digest (0..32).
+    let mut one_scalar = seed.clone();
+    push_read(&mut one_scalar, READ_SCALAR, 0);
+    for n in 0..24 {
+        c.example(Negative, vec![vec![0xaa; n], one_scalar.clone()], Known(vec![1]))?;
+    }
+    let mut one_digest = seed.clone();
+    push_read(&mut one_digest, READ_DIGEST, 0);
+    for n in 0..32 {
+        c.example(Negative, vec![vec![0xbb; n], one_digest.clone()], Known(vec![1]))?;
+    }
+
+    // Huge next_scalars count must exhaust cleanly without overflowing.
+    let mut huge = seed.clone();
+    push_read(&mut huge, READ_SCALARS, u32::MAX);
+    c.example(Boundary, vec![vec![], huge], Known(vec![1]))?;
+
+    // Interleaved reads and samples across rate boundaries (0..=6 scalars + digests).
+    for count in 0..=6 {
+        let mut p = Vec::new();
+        let mut pl = seed.clone();
+        push_read(&mut pl, READ_SCALARS, count);
+        p.extend((0..count as usize * 24).map(|i| i as u8));
+        push_read(&mut pl, READ_SAMPLE, 0);
+        push_read(&mut pl, READ_DIGEST, 0);
+        p.extend((0..32u8).map(|i| i.wrapping_add(count as u8)));
+        push_read(&mut pl, READ_SAMPLE, 0);
+        c.example(Generated, vec![p, pl], Upstream)?;
+    }
+
+    c.abi_error("missing-seed", [[0, 0], [0, 0], [0, 0], [0, 448]], -2);
+    c.abi_error("short-seed", [[0, 0], [0, 63], [64, 16], [80, 448]], -2);
+    c.abi_error("partial-command", [[0, 0], [0, 71], [72, 16], [88, 448]], -2);
+    // Error harness initializes last 64 input bytes to 0x5a, so opcode is 0x5a5a5a5a >= 4.
+    c.abi_error(
+        "unknown-command-before-capacity",
+        [[0, 0], [0, 72], [72, 0], [72, 0]],
+        -2,
+    );
+    c.abi_error("unaligned-empty-proof", [[1, 0], [8, 64], [72, 16], [88, 448]], -2);
+    c.abi_error("overlap-before-capacity", [[0, 24], [16, 64], [80, 0], [80, 0]], -2);
+    c.abi_error("short-workspace", [[0, 0], [0, 64], [64, 1], [72, 447]], -1);
+    c.abi_error("empty-output", [[0, 0], [0, 64], [64, 0], [64, 448]], -1);
+    c.abi_error(
+        "plan-ends-at-4g",
+        [[0, 0], [4294967232, 64], [0, 0], [0, 0]],
+        -1,
+    );
+
+    c.seeded(|sample| {
+        let count = sample.0 % 8;
+        let mut plan = sample.bytes(0, 64);
+        let mut proof = Vec::new();
+        let meta = sample.bytes(1, count * 2);
+        let mut byte_idx = 0usize;
+        for pair in meta.chunks_exact(2) {
+            let op = u32::from(pair[0] % 4);
+            let arg = if op == READ_SCALARS {
+                u32::from(pair[1] % 4)
+            } else {
+                u32::from(pair[1])
+            };
+            push_read(&mut plan, op, arg);
+            let need = match op {
+                READ_SAMPLE => 0,
+                READ_SCALAR => 24,
+                READ_DIGEST => 32,
+                READ_SCALARS => (arg as usize) * 24,
+                _ => unreachable!(),
+            };
+            if need > 0 {
+                proof.extend(sample.bytes(2 + byte_idx, need));
+                byte_idx += 1;
+            }
+        }
+        push_read(&mut plan, READ_SAMPLE, 0);
+        match sample.0 % 5 {
+            0 if !proof.is_empty() => {
+                proof.pop();
+            }
+            1 => proof.push(0x42),
+            _ => (),
+        }
+        vec![proof, plan]
     })
 }

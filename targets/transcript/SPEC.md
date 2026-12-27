@@ -80,3 +80,43 @@ Every start is eight-byte aligned, including empty regions. Empty regions do not
 ## Linking and proof
 
 `sponge_accepted` must establish `TranscriptContract.sponge` on the transcript, Field E, Keccak and hash artifacts in that order. The contract requires the provider proofs, parses the modules, requires a linked witness and covers every execution in every valid linking. All instances share the same fixed 4 GiB memory. Resolve `keccak.keccak_permute` and `hash.hash_halves` to the corresponding provider exports. The hash provider and any cursor codec import share the same `field-e.e_codec` address. Any permutation import in hash resolves to the same Keccak instance. The module may expose other transcript operations.
+
+# Transcript reads
+
+`transcript.read` combines front-cursor proof reading with the Fiat-Shamir overwrite sponge. It covers `next_scalar`, `next_digest`, `next_scalars`, `scalars_read`, `sample` and `finish` from the pinned [Rust Transcript](https://github.com/leanEthereum/leanVM/blob/114ddac89af0f329d947238fa72920d668d45f76/crates/verifier/src/transcript.rs) and [Lean run](https://github.com/leanEthereum/leanVM/blob/114ddac89af0f329d947238fa72920d668d45f76/formal/Spec/Verifier/Transcript.lean). Back-cursor openings and grinding belong to separate milestones.
+
+## Plan and response format
+
+The first input is the raw proof byte string. The second input is the plan: a 64-byte seed (32-byte Fiat-Shamir IV followed by 32-byte public input) and zero or more 8-byte commands. Each command is a little-endian u32 opcode followed by a little-endian u32 count argument. Ignore the count argument for opcodes 0, 1 and 2, even when nonzero. Any opcode other than 0, 1, 2 or 3 anywhere in the plan is malformed.
+
+Start with the seeded sponge from `transcript.sponge`, the full proof unread, and `scalars_read = 0`. Execute commands in order:
+
+| Opcode | Proof bytes consumed | Effect | Emitted bytes on success |
+| --- | --- | --- | --- |
+| 0 (`sample`) | 0 | Duplex and squeeze one challenge `E`; `scalars_read` unchanged | `u32(scalars_read)` then 24-byte challenge `E` |
+| 1 (`next_scalar`) | First 24 | Decode `E`, record it (`scalars_read += 1`), observe it in the sponge | `u32(scalars_read)` then 24-byte `E` |
+| 2 (`next_digest`) | First 32 | Split into `(low, high)` via [hash.halves](../hash/SPEC.md), record `low` then `high` (`scalars_read += 2`), observe `low` then `high` | `u32(scalars_read)` then 24-byte `low` then 24-byte `high` |
+| 3 (`next_scalars`) | First `24 * count` | Execute `next_scalar` `count` times in order (`scalars_read += count`) | `u32(scalars_read)` then `count` 24-byte `E` values in order |
+
+`count = 0` consumes no proof bytes, leaves `scalars_read` and the sponge unchanged, and emits `u32(scalars_read)` alone.
+
+If any read needs more proof bytes than remain, stop and return the single byte `01` (`ProofExhausted`). If any proof bytes remain after the final command, return the single byte `02` (`ProofNotConsumed`). Both outcomes discard earlier emitted bytes. On exact consumption, return `00` followed by all emitted command bytes in order.
+
+The example `read_interleaved` in `Contract.v` checks an interleaved trace of `next_scalar`, `next_digest`, `next_scalars(2)`, `next_scalars(0)` and `sample` against pinned Rust, verifying scalar offsets, recorded halves and sampled challenges.
+
+## Wasm ABI v1
+
+Export `transcript_read(proof, proof_len, plan, plan_len, out, out_len, scratch, scratch_len) -> i32` from `transcript.wat`. All eight arguments are unsigned i32 under [ABI v1](../../tests/README.md#wasm-abi-v1). Apply these checks in order before changing memory.
+
+| Condition | Return | Memory effect |
+| --- | --- | --- |
+| Any unaligned start, out-of-bounds region or pairwise overlap | -2 | Preserve the store |
+| Plan shorter than 64 bytes, `(plan_len - 64) mod 8 != 0`, or any command opcode >= 4 | -2 | Preserve the store |
+| Scratch shorter than 448 bytes, insufficient output capacity, or response longer than 2³¹ − 1 bytes | -1 | Preserve the store |
+| Otherwise | Positive byte length of response including tag | Write the response prefix and allow changes within scratch only |
+
+Every start is eight-byte aligned, including empty regions. Empty regions do not overlap. Exclusive ends may equal 2³². Preserve both inputs, unused output capacity and all bytes outside the returned output prefix and scratch. Either protocol rejection (`01` or `02`) requires one byte of output capacity and 448 bytes of scratch.
+
+## Linking and proof
+
+`read_accepted` must establish `TranscriptContract.read` on `transcript_bytes`, `e_bytes`, `keccak_bytes` and `hash_bytes` in that order. The contract includes `TranscriptContract.cursor` and `TranscriptContract.sponge`, parses all four modules, requires a linked witness and covers every execution in every permitted linking. All instances share the same fixed 4 GiB memory, with `field-e.e_codec`, `keccak.keccak_permute` and `hash.hash_halves` resolved to the corresponding provider exports.

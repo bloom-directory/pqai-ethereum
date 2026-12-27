@@ -306,5 +306,226 @@ Definition sponge (transcript_bytes e_bytes keccak_bytes hash_bytes : list Byte.
     forall (hfc : host_function_class) (memory : BlockUpdateMemory)
            (runtime : @host hfc memory), @sponge_correct hfc memory runtime m em km hm.
 
+(* Transcript reads: front-cursor scalar/digest reading combined with
+   recording offsets and sponge observation. *)
+Inductive read_cmd :=
+  | CmdSample
+  | CmdScalar
+  | CmdDigest
+  | CmdScalars (count : Z).
+
+Fixpoint parse_read_cmds (count : nat) (bs : list F.B8.int) : option (list read_cmd) :=
+  match count with
+  | O => Some []
+  | S n =>
+    let op := F.join (firstn 4 bs) in
+    let arg := F.join (firstn 4 (skipn 4 bs)) in
+    let rest := skipn 8 bs in
+    match op with
+    | 0%Z => option_map (cons CmdSample) (parse_read_cmds n rest)
+    | 1%Z => option_map (cons CmdScalar) (parse_read_cmds n rest)
+    | 2%Z => option_map (cons CmdDigest) (parse_read_cmds n rest)
+    | 3%Z => option_map (cons (CmdScalars arg)) (parse_read_cmds n rest)
+    | _ => None
+    end
+  end.
+
+Definition parse_read_plan (plan : list F.B8.int) : option (list read_cmd) :=
+  let rest := skipn 64 plan in
+  if andb (Nat.leb 64 (List.length plan)) (Nat.eqb (List.length rest mod 8) 0)
+  then parse_read_cmds (List.length rest / 8) rest
+  else None.
+
+Fixpoint read_many_scalars (n : nat) (proof : list F.B8.int) (s : Sponge)
+    : option (list F.E * list F.B8.int * Sponge) :=
+  match n with
+  | O => Some ([], proof, s)
+  | S k =>
+    match F.decode (firstn 24 proof) with
+    | None => None
+    | Some x =>
+      match read_many_scalars k (skipn 24 proof) (observe s x) with
+      | None => None
+      | Some (xs, rem, s') => Some (x :: xs, rem, s')
+      end
+    end
+  end.
+
+Inductive read_result :=
+  | ReadComplete (bytes : list F.B8.int)
+  | ReadExhausted
+  | ReadNotConsumed.
+
+Definition prepend_read (prefix : list F.B8.int) (res : read_result) : read_result :=
+  match res with
+  | ReadComplete tail => ReadComplete (prefix ++ tail)
+  | error => error
+  end.
+
+Fixpoint exec_read (cmds : list read_cmd) (proof : list F.B8.int) (s : Sponge) (offset : nat)
+    : read_result :=
+  match cmds with
+  | [] => match proof with [] => ReadComplete [] | _ => ReadNotConsumed end
+  | cmd :: rest =>
+    match cmd with
+    | CmdSample =>
+      let '(c, s') := sample s in
+      prepend_read (F.split 4 (Z.of_nat offset) ++ F.encode c)
+        (exec_read rest proof s' offset)
+    | CmdScalar =>
+      match F.decode (firstn 24 proof) with
+      | None => ReadExhausted
+      | Some x =>
+        let offset' := S offset in
+        prepend_read (F.split 4 (Z.of_nat offset') ++ F.encode x)
+          (exec_read rest (skipn 24 proof) (observe s x) offset')
+      end
+    | CmdDigest =>
+      if Nat.ltb (List.length proof) 32 then ReadExhausted
+      else
+        let d := firstn 32 proof in
+        let lo := H.half d 0 in
+        let hi := H.half d 2 in
+        let offset' := offset + 2 in
+        prepend_read (F.split 4 (Z.of_nat offset') ++ F.encode lo ++ F.encode hi)
+          (exec_read rest (skipn 32 proof) (observe (observe s lo) hi) offset')
+    | CmdScalars count =>
+      if Z.leb (24 * count) (Z.of_nat (List.length proof)) then
+        let k := Z.to_nat count in
+        match read_many_scalars k proof s with
+        | None => ReadExhausted
+        | Some (xs, rem, s') =>
+          let offset' := offset + k in
+          prepend_read (F.split 4 (Z.of_nat offset') ++ flat_map F.encode xs)
+            (exec_read rest rem s' offset')
+        end
+      else ReadExhausted
+    end
+  end.
+
+Definition run_read (plan proof : list F.B8.int) : option (list F.B8.int) :=
+  option_map
+    (fun cmds =>
+      match exec_read cmds proof (seed plan) 0 with
+      | ReadComplete out => F.B8.repr 0 :: out
+      | ReadExhausted => [F.B8.repr 1]
+      | ReadNotConsumed => [F.B8.repr 2]
+      end)
+    (parse_read_plan plan).
+
+Example read_empty :
+  run_read (repeat (F.B8.repr 0) 64) [] = Some [F.B8.repr 0].
+Proof. reflexivity. Qed.
+
+Example read_exhausted_huge_count :
+  run_read (repeat (F.B8.repr 0) 64 ++ F.split 4 3 ++ F.split 4 4294967295) [] =
+    Some [F.B8.repr 1].
+Proof. vm_compute. reflexivity. Qed.
+
+Example read_trailing :
+  run_read (repeat (F.B8.repr 0) 64 ++ F.split 4 1 ++ F.split 4 0)
+    (F.ascending ++ [F.B8.repr 0]) = Some [F.B8.repr 2].
+Proof. vm_compute. reflexivity. Qed.
+
+(* Same seed and proof bytes (64..167) as digest_crossing: one scalar,
+   two scalars via next_scalars, a digest crossing the rate boundary,
+   next_scalars(0), and two consecutive samples. *)
+Example read_interleaved :
+  let bytes := fun i n => List.map (fun j => F.B8.repr (Z.of_nat j)) (seq i n) in
+  let proof := bytes 64 104 in
+  let plan := bytes 0 64 ++
+              F.split 4 1 ++ F.split 4 0 ++
+              F.split 4 3 ++ F.split 4 2 ++
+              F.split 4 2 ++ F.split 4 0 ++
+              F.split 4 3 ++ F.split 4 0 ++
+              F.split 4 0 ++ F.split 4 0 ++
+              F.split 4 0 ++ F.split 4 0 in
+  let d := bytes 136 32 in
+  option_map (List.map F.B8.unsigned) (run_read plan proof) =
+    Some (List.map F.B8.unsigned (
+      [F.B8.repr 0] ++
+      F.split 4 1 ++ bytes 64 24 ++
+      F.split 4 3 ++ bytes 88 48 ++
+      F.split 4 5 ++ F.encode (H.half d 0) ++ F.encode (H.half d 2) ++
+      F.split 4 5 ++
+      F.split 4 5 ++ flat_map (F.split 8)
+        [0xd3d0b763db43ac26; 0x2c3ce140b5fc0dcc; 0x02e6bf7c9c8c35da]%Z ++
+      F.split 4 5 ++ flat_map (F.split 8)
+        [0xb9bc28fd7a731f5f; 0xd4ed018397f749db; 0x0ef8a2f398a78683]%Z)).
+Proof. vm_compute. reflexivity. Qed.
+
+Definition read_regions (p l cmds len out n r k : F.I32.int) :=
+  F.in_bounds p l /\ F.in_bounds cmds len /\ F.in_bounds out n /\ F.in_bounds r k /\
+  F.disjoint p l cmds len /\ F.disjoint p l out n /\ F.disjoint p l r k /\
+  F.disjoint cmds len out n /\ F.disjoint cmds len r k /\ F.disjoint out n r k.
+
+Definition read_interface (m : module) :=
+  Forall (fun i => i = F.memory_import \/ exists ty,
+    lookup_N (mod_types m) ty = Some F.signature /\
+    (i = provider "keccak" "keccak_permute" ty \/ i = provider "hash" "hash_halves" ty \/
+     i = provider "field-e" "e_codec" ty)) (mod_imports m) /\
+  List.length (List.filter F.is_memory (mod_imports m)) = 1 /\
+  (exists ty, In (provider "field-e" "e_codec" ty) (mod_imports m)) /\
+  (exists ty, In (provider "keccak" "keccak_permute" ty) (mod_imports m)) /\
+  (exists ty, In (provider "hash" "hash_halves" ty) (mod_imports m)) /\
+  mod_start m = None /\ mod_mems m = [] /\ mod_globals m = [] /\
+  mod_tables m = [] /\ mod_datas m = [] /\ mod_elems m = [] /\
+  exists own fn,
+    F.exported_as "transcript_read" m (N.of_nat (List.length (F.function_imports m)) + own)%N /\
+    lookup_N (mod_funcs m) own = Some fn /\
+    lookup_N (mod_types m) (modfunc_type fn) = Some signature.
+
+Section ReadCalls.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory}
+        {runtime : @host hfc memory}.
+
+Definition read_linked m em km hm s inst a ma :=
+  F.linked "transcript_read" m s inst a ma /\
+  exists ei ea ki ka hi ha,
+    F.linked "e_codec" em s ei ea ma /\
+    Kec.linked "keccak_permute" km s ki ka ma /\
+    F.linked "hash_halves" hm s hi ha ma /\
+    addresses hm hi ea ka ha /\ addresses m inst ea ka ha.
+
+Definition read_outcome ma p l cmds len out n r k s t result :=
+  let valid := read_regions p l cmds len out n r k in
+  (~ valid /\ result = F.I32.repr (-2) /\ t = s) \/
+  (valid /\ exists m proof plan,
+    lookup_N (s_mems s) ma = Some m /\
+    read_bytes m (Z.to_N (F.I32.unsigned p)) (Z.to_nat (F.I32.unsigned l)) = Some proof /\
+    read_bytes m (Z.to_N (F.I32.unsigned cmds)) (Z.to_nat (F.I32.unsigned len)) = Some plan /\
+    List.length proof = Z.to_nat (F.I32.unsigned l) /\
+    List.length plan = Z.to_nat (F.I32.unsigned len) /\
+    match run_read plan proof with
+    | None => result = F.I32.repr (-2) /\ t = s
+    | Some answer =>
+      let size := Z.of_nat (List.length answer) in
+      let fits := (size <= F.I32.unsigned n /\ size < 2^31 /\ 448 <= F.I32.unsigned k)%Z in
+      (~ fits /\ result = F.I32.repr (-1) /\ t = s) \/
+      (fits /\ result = F.I32.repr size /\ sponge_written ma out r k answer s t)
+    end).
+
+Definition read_correct m em km hm :=
+  (exists s inst a ma, read_linked m em km hm s inst a ma) /\
+  forall s inst a ma, read_linked m em km hm s inst a ma ->
+  forall hs caller p l cmds len out n r k,
+    F.finishes
+      (fun final => exists t result,
+        final = (hs, t, caller, v_to_e_list [F.word result]) /\
+        read_outcome ma p l cmds len out n r k s t result)
+      (hs, s, caller, v_to_e_list (List.map F.word [p; l; cmds; len; out; n; r; k]) ++ [AI_invoke a]).
+End ReadCalls.
+
+Definition read (transcript_bytes e_bytes keccak_bytes hash_bytes : list Byte.byte) : Prop :=
+  cursor transcript_bytes e_bytes /\ sponge transcript_bytes e_bytes keccak_bytes hash_bytes /\
+  exists m em km hm,
+    run_parse_module transcript_bytes = Some m /\ run_parse_module e_bytes = Some em /\
+    run_parse_module keccak_bytes = Some km /\ run_parse_module hash_bytes = Some hm /\
+    read_interface m /\
+    forall (hfc : host_function_class) (memory : BlockUpdateMemory)
+           (runtime : @host hfc memory), @read_correct hfc memory runtime m em km hm.
+
 Definition accepted transcript_bytes e_bytes keccak_bytes hash_bytes :=
-  cursor transcript_bytes e_bytes /\ sponge transcript_bytes e_bytes keccak_bytes hash_bytes.
+  cursor transcript_bytes e_bytes /\
+  sponge transcript_bytes e_bytes keccak_bytes hash_bytes /\
+  read transcript_bytes e_bytes keccak_bytes hash_bytes.

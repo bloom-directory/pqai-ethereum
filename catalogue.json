@@ -451,7 +451,7 @@
         },
         {
           "id": "transcript.read",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "transcript.cursor",
             "transcript.sponge"
@@ -466,7 +466,7 @@
         },
         {
           "id": "transcript.grind",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "transcript.read"
           ],
