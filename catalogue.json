@@ -435,7 +435,7 @@
         },
         {
           "id": "transcript.sponge",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "keccak.permute",
             "hash.halves"
@@ -451,7 +451,7 @@
         },
         {
           "id": "transcript.read",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "transcript.cursor",
             "transcript.sponge"
