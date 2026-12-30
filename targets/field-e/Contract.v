@@ -255,4 +255,139 @@ Definition add (e_bytes k_bytes : list Byte.byte) : Prop :=
     forall (hfc : host_function_class) (memory : BlockUpdateMemory)
            (runtime : @host hfc memory), @add_correct hfc memory runtime m km.
 
-Definition accepted e_bytes k_bytes := codec e_bytes /\ add e_bytes k_bytes.
+(* Multiplication in E. Collect the coefficient products by degree, d0 for
+   y^0 up to d4 for y^4. Then y^3 = y + 1 and y^4 = y^2 + y fold d3 and d4
+   back into three coefficients. All sums and products here are those of K.
+   Rust returns this element from Mul for E and from Scaled::mul. *)
+Section Product.
+Local Infix "+" := FieldKContract.sum.
+Local Infix "*" := FieldKContract.product.
+
+Definition product (a b : E) : E :=
+  let d0 := c0 a * c0 b in
+  let d1 := c0 a * c1 b + c1 a * c0 b in
+  let d2 := c0 a * c2 b + c1 a * c1 b + c2 a * c0 b in
+  let d3 := c1 a * c2 b + c2 a * c1 b in
+  let d4 := c2 a * c2 b in
+  {| c0 := d0 + d3; c1 := d1 + d3 + d4; c2 := d2 + d4 |}.
+
+(* K embeds as the constant coefficient, as in From<K>. Scaling, Mul<K> in
+   Rust, multiplies each coefficient by one element of K. *)
+Definition embed (k : I64.int) : E := {| c0 := k; c1 := I64.zero; c2 := I64.zero |}.
+Definition scale (a : E) (k : I64.int) : E :=
+  {| c0 := c0 a * k; c1 := c1 a * k; c2 := c2 a * k |}.
+
+(* So scaling needs no export of its own. *)
+Lemma product_embed a k : product a (embed k) = scale a k.
+Proof.
+  assert (mul0 : forall x, x * I64.zero = I64.zero).
+  { intro x. unfold FieldKContract.product. change (I64.unsigned I64.zero) with 0%Z.
+    apply (f_equal I64.repr). generalize (I64.unsigned x), 64.
+    intros z n. revert z. induction n; intro z; [reflexivity | exact (IHn _)]. }
+  assert (add0 : forall x, x + I64.zero = x).
+  { intro x. unfold FieldKContract.sum. change (I64.unsigned I64.zero) with 0%Z.
+    rewrite Z.lxor_0_r. apply I64.repr_unsigned. }
+  assert (zero_add : forall x, I64.zero + x = x).
+  { intro x. unfold FieldKContract.sum. change (I64.unsigned I64.zero) with 0%Z.
+    rewrite Z.lxor_0_l. apply I64.repr_unsigned. }
+  unfold product, embed, scale. cbn [c0 c1 c2].
+  now rewrite !mul0, !add0, !zero_add.
+Qed.
+End Product.
+
+(* An embedded element is its eight bytes and then sixteen zeros. *)
+Example embed_order k :
+  encode (embed k) = split 8 (I64.unsigned k) ++ repeat B8.zero 16.
+Proof. reflexivity. Qed.
+
+Definition element (x0 x1 x2 : Z) : E :=
+  {| c0 := I64.repr x0; c1 := I64.repr x1; c2 := I64.repr x2 |}.
+Definition limbs (e : E) := (I64.unsigned (c0 e), I64.unsigned (c1 e), I64.unsigned (c2 e)).
+
+(* Row i, column j is y^i times y^j. The last row starts at y^2, then has
+   y^3 = 1 + y and y^4 = y + y^2. *)
+Example powers_of_y :
+  let basis := [element 1 0 0; element 0 1 0; element 0 0 1] in
+  List.map (fun a => List.map (fun b => limbs (product a b)) basis) basis =
+  [[(1, 0, 0); (0, 1, 0); (0, 0, 1)];
+   [(0, 1, 0); (0, 0, 1); (1, 1, 0)];
+   [(0, 0, 1); (1, 1, 0); (0, 1, 1)]]%Z.
+Proof. vm_compute. reflexivity. Qed.
+
+(* The first reference vector in the tests of the pinned Rust source. *)
+Example reference_vector :
+  limbs (product (element 0x950e87d7f5606615 0x2c61275c9e6b6cf8 0x1f00bca0042db923)
+                 (element 0x6dbca290a9eab706 0x4c10a4fe30cffdda 0xf26fff4cc4fd394d)) =
+  (0x888a0fc35abaf5f6, 0x68a84cbc132b0649, 0x9fdeaf613003cabe)%Z.
+Proof. vm_compute. reflexivity. Qed.
+
+(* Both operations take two elements and return one. *)
+Definition mul_signature := add_signature.
+Definition mul_regions := add_regions.
+
+Definition k_mul_import ty := Build_module_import
+  (list_byte_of_string "field-k") (list_byte_of_string "k_mul") (MID_func ty).
+
+Section Multiplication.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory}
+        {runtime : @host hfc memory}.
+
+(* The same resolution as add_linked, with k_mul as the linked export. *)
+Definition mul_linked m km s inst a ma :=
+  linked "e_mul" m s inst a ma /\
+  exists ki ka,
+    FieldKContract.linked "k_mul" km s ki ka /\
+    Forall2 (fun imp addr =>
+      (exists i, In (Build_module_export (imp_name imp) (MED_func i)) (mod_exports km) /\
+                 lookup_N (inst_funcs ki) i = Some addr) /\
+      (imp_name imp = list_byte_of_string "k_mul" -> addr = ka))
+      (List.filter (fun imp => negb (is_memory imp)) (mod_imports m))
+      (firstn (List.length (function_imports m)) (inst_funcs inst)).
+
+Definition mul_written (ma : memaddr) (p q out : I32.int) (s t : store_record) : Prop :=
+  s_funcs t = s_funcs s /\ s_tables t = s_tables s /\ s_globals t = s_globals s /\
+  s_elems t = s_elems s /\ s_datas t = s_datas s /\
+  List.length (s_mems t) = List.length (s_mems s) /\
+  (forall other, other <> ma -> lookup_N (s_mems t) other = lookup_N (s_mems s) other) /\
+  exists before after xs ys x y,
+    lookup_N (s_mems s) ma = Some before /\ lookup_N (s_mems t) ma = Some after /\
+    meminst_type after = meminst_type before /\
+    mem_length after = mem_length before /\
+    read_bytes before (Z.to_N (I32.unsigned p)) 24 = Some xs /\
+    read_bytes before (Z.to_N (I32.unsigned q)) 24 = Some ys /\
+    decode xs = Some x /\ decode ys = Some y /\
+    read_bytes after (Z.to_N (I32.unsigned out)) 24 = Some (encode (product x y)) /\
+    forall i : N,
+      (Z.of_N i < I32.unsigned out \/ I32.unsigned out + 24 <= Z.of_N i)%Z ->
+      mem_lookup i (meminst_data after) = mem_lookup i (meminst_data before).
+
+Definition mul_outcome ma p pl q ql out n scratch k s t result :=
+  let valid := mul_regions p pl q ql out n scratch k in
+  (~ valid /\ result = I32.repr (-2) /\ t = s) \/
+  (valid /\ (I32.unsigned n < 24)%Z /\ result = I32.repr (-1) /\ t = s) \/
+  (valid /\ (24 <= I32.unsigned n)%Z /\ result = I32.repr 24 /\
+   mul_written ma p q out s t).
+
+Definition mul_correct m km :=
+  (exists s inst a ma, mul_linked m km s inst a ma) /\
+  forall s inst a ma, mul_linked m km s inst a ma ->
+  forall hs caller p pl q ql out n scratch k,
+    finishes
+      (fun final => exists t result,
+        final = (hs, t, caller, v_to_e_list [word result]) /\
+        mul_outcome ma p pl q ql out n scratch k s t result)
+      (hs, s, caller,
+       v_to_e_list (List.map word [p; pl; q; ql; out; n; scratch; k]) ++ [AI_invoke a]).
+End Multiplication.
+
+Definition mul (e_bytes k_bytes : list Byte.byte) : Prop :=
+  FieldKContract.mul k_bytes /\
+  exists m km, run_parse_module e_bytes = Some m /\ run_parse_module k_bytes = Some km /\
+    interface_for mul_signature "e_mul" m /\
+    (exists ty, In (k_mul_import ty) (mod_imports m) /\
+                lookup_N (mod_types m) ty = Some FieldKContract.signature) /\
+    forall (hfc : host_function_class) (memory : BlockUpdateMemory)
+           (runtime : @host hfc memory), @mul_correct hfc memory runtime m km.
+
+Definition accepted e_bytes k_bytes :=
+  codec e_bytes /\ add e_bytes k_bytes /\ mul e_bytes k_bytes.

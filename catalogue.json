@@ -142,7 +142,7 @@
         },
         {
           "id": "field-e.mul",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "field-e.add",
             "field-k.mul"
@@ -156,7 +156,7 @@
         },
         {
           "id": "field-e.powers",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "field-e.mul",
             "field-k.square"
@@ -294,7 +294,7 @@
       "milestones": [
         {
           "id": "multilinear.evaluate",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "field-e.mul"
           ],
