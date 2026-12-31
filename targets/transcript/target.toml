@@ -39,3 +39,23 @@ inputs = 1
 output = "returned-length"
 scratch = "writable"
 on_error = "preserve"
+
+[[milestones]]
+id = "transcript.read"
+title = "Read and observe scalars and digests from a proof"
+summary = "Read E scalars, scalar slices and 32-byte digests from a proof, record scalars and digest halves with offsets, and observe them in the sponge."
+statement = "read"
+theorem = "read_accepted"
+requires = ["transcript.cursor", "transcript.sponge"]
+artifacts = ["transcript_bytes", "e_bytes", "keccak_bytes", "hash_bytes"]
+recommended = true
+
+[milestones.export]
+name = "transcript_read"
+abi = "buffers"
+inputs = 2
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "writable"
+on_error = "preserve"
