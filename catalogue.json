@@ -360,7 +360,7 @@
       "milestones": [
         {
           "id": "bytecode.shape",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "protocol.parameters"
           ],
@@ -373,7 +373,7 @@
         },
         {
           "id": "bytecode.prepare",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "bytecode.shape",
             "hash.digest"

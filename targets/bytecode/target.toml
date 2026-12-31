@@ -1,0 +1,21 @@
+schema = 1
+
+[[milestones]]
+id = "bytecode.shape"
+title = "Check the encoding of a program"
+summary = "Accept exactly the stacked 16-slot encodings of 1, 2, 4, ... instructions with legal opcodes, operands and KECCAK flags, and reject every other list of words."
+statement = "shape"
+theorem = "shape_accepted"
+requires = ["protocol.parameters"]
+artifacts = ["bytecode_bytes", "protocol_bytes"]
+recommended = true
+
+[milestones.export]
+name = "bytecode_shape"
+abi = "buffers"
+inputs = 1
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"
