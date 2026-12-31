@@ -823,6 +823,32 @@ Proof.
     + exact (digest_short_ok p l q n r k).
     + intros Hs. exists s, (I32.repr (-1)). split; [reflexivity|]. right; left. auto.
     + intro Hns.
-      Show.
+      destruct V as (VB1 & VB2 & VB3 & VD1 & VD2 & VD3).
+      destruct VB3 as (_ & Hbound).
+      rewrite <- zeros_eq_zero_state.
+      assert (Htapp : forall a b : list basic_instruction,
+                 to_e_list (a ++ b) = to_e_list a ++ to_e_list b).
+      { intros; unfold to_e_list; rewrite map_app; reflexivity. }
+      rewrite Htapp.
+      destruct Hmem as (mem0 & Hms & Hmtype & Hmlen).
+      eapply (zeros_run (digest_goal hs caller s ma p l q n r k) hs caller
+                (Build_frame (map word [p;l;q;n;r;k] ++ repeat dz 6) inst)
+                ma r
+                (to_e_list (digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))).
+      + cbn [lookup_N f_locs]. reflexivity.
+      + cbn [inst_mems f_inst]. exact E_mems.
+      + exact Hms.
+      + unfold offset. rewrite Hmlen. lia.
+      + intros t m' Ut Mt Tt Lt Y R.
+        rewrite Htapp.
+        eapply (digest_setup_run (digest_goal hs caller s ma p l q n r k) hs t caller inst p l q n r k
+                   (to_e_list ([main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))).
+        change (finishes (digest_goal hs caller s ma p l q n r k)
+          (running hs t caller
+            (Build_frame (map word [p;l;q;n;r;k] ++
+                          [word p; word l; word (I32.add r (I32.repr 200))] ++ repeat dz 3) inst)
+            (AI_basic (BI_block (BT_valtype None) [BI_loop (BT_valtype None) loop_body]) ::
+             to_e_list (post_loop_prefix ++ [tail_block] ++ digest_output)))).
+        Show.
 Abort.
 End Main.
