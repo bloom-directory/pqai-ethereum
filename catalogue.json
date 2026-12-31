@@ -373,7 +373,7 @@
         },
         {
           "id": "bytecode.prepare",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "bytecode.shape",
             "hash.digest"

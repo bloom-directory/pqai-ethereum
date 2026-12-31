@@ -19,3 +19,23 @@ inputs = 1
 output = "returned-length"
 scratch = "preserve"
 on_error = "preserve"
+
+[[milestones]]
+id = "bytecode.prepare"
+title = "Hash a program to its Fiat-Shamir IV"
+summary = "Reject every list of words that bytecode.shape rejects. Otherwise return Keccak-256 of leanvm-v1 followed by all words, little-endian."
+statement = "prepare"
+theorem = "prepare_accepted"
+requires = ["bytecode.shape", "hash.digest"]
+artifacts = ["bytecode_bytes", "protocol_bytes", "hash_bytes", "keccak_bytes"]
+recommended = true
+
+[milestones.export]
+name = "bytecode_prepare"
+abi = "buffers"
+inputs = 1
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "writable"
+on_error = "preserve"

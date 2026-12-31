@@ -66,3 +66,74 @@ Run `./ltp test bytecode.shape` and `./ltp test bytecode.shape --extended`. The 
 The 67 error cases take each pair of regions in all nine ways of overlapping, each start and the input length off by 1, 2 and 4, ends past 2³², and empty regions. An error case can only expect -1 or -2, so the tests cannot show a module that refuses only some valid calls with a nonempty output, such as an empty region inside the output, an output that ends where the input starts, or an output capacity of 2³¹ or more. They also cannot show a mistake that appears only in programs above 2¹³ instructions, the largest one tested.
 
 Rejected programs run only at address 0. Ordinary calls put the input there, and the layouts use one valid program, because only a valid one shows a missing `00`. Besides the input, the runner then watches only 64 guard bytes at each end of the unused output and of scratch. So the tests cannot show a module that accepts a wrong program at another address, for example because the end of its loop leaves out the start of the input or wraps at 2³². Nor can they show one that writes farther away when it rejects. The contract excludes all of these.
+
+# Prepared program
+
+`bytecode.prepare` turns a program into the value that every transcript of it starts from. Rust calls it the [Fiat-Shamir IV](https://github.com/leanEthereum/leanVM/blob/114ddac89af0f329d947238fa72920d668d45f76/crates/verifier/src/bytecode.rs#L36-L47). It binds a proof to its program, because every challenge depends on it.
+
+## Answer
+
+The input is a list of words as above. The answer has 32 bytes or one.
+
+| Input | Answer |
+| --- | --- |
+| A program | Keccak-256 of the nine bytes `leanvm-v1` followed by all input bytes |
+| Any other list of words | The single byte `01` (BytecodeShape) |
+
+The programs are exactly those of `bytecode.shape`. Rust hashes every word little-endian, and the input holds the words like that, so the hashed string is the tag and then the input as it is. The tag has no terminator, and neither padding nor a length follows it. The digest is that of [hash.digest](../hash/SPEC.md).
+
+The length of the answer tells the two cases apart, so check the result before using the output. A first byte of `01` alone is no error, because an IV can start with it. There is no success byte in front of the IV. With one, the IV would not start at a multiple of eight. Without one, `out` can be the start of the seed that [transcript.sponge](../transcript/SPEC.md) reads, where the public input follows the IV.
+
+`Bytecode::new` also groups the words by value. That only makes `Bytecode::evaluate` faster and changes no result, so it is not part of the answer. `bytecode.evaluate` can read the same words. The call leaves them unchanged.
+
+## Buffer ABI
+
+Export `bytecode_prepare(input, input_len, out, out_len, scratch, scratch_len) -> i32` from `bytecode.wat`. All six arguments are unsigned i32 under [Wasm ABI v1](../../tests/README.md#wasm-abi-v1). Apply the first matching rule.
+
+| Condition | Return | Memory |
+| --- | --- | --- |
+| The regions are invalid, by the first rule of `bytecode_shape` | -2 | Unchanged |
+| Output capacity below 32, or scratch capacity below 409 + `input_len` | -1 | Unchanged |
+| The input is no program | 1 | The byte `01` at out. Scratch may change |
+| Otherwise | 32 | The IV at out. Scratch may change |
+
+All bytes outside the answer and scratch are unchanged, the unused output included. The capacity rule does not depend on the words. A caller that only wants to know whether they are a program can use `bytecode_shape`, which needs one byte of output and no scratch.
+
+`hash_digest` reads one string that starts at a multiple of eight. Behind the tag, the input starts nine bytes later, so it has to be copied. Scratch has room for the 400 bytes that `hash_digest` needs, the tag and the input. Put the 400 bytes first, and both parts are aligned. Compute the minimum without wrapping. It can pass 2³². Then no scratch is large enough.
+
+Input and scratch share one 4 GiB memory, so a program can have at most 2²³ instructions here. `bytecode_shape` also accepts 2²⁴, which take 2³¹ bytes. Valid regions with an input of 2³¹ bytes or more always give -1. This is a limit of resources and not a rejection.
+
+## Linking and proof
+
+The [contract](Contract.v) binds `bytecode_bytes`, `protocol_bytes`, `hash_bytes` and `keccak_bytes`. It includes the full guarantees of `bytecode.shape` and `hash.digest`. The target also binds `e_bytes` and `k_bytes`, which neither milestone uses. The replay compiles the proofs of the providers, which name them.
+
+The interface is that of `bytecode.shape` with this second export. Import `hash.hash_digest` with the six-i32 buffer signature. It is the only import from `hash` that is allowed, and every such import resolves to that export of the linked provider. The hash module in turn is linked to `keccak` as in `hash.digest`. The import from `protocol` resolves as in `bytecode.shape`, so that theorem applies to the same instance, and a proof can use it for a call of the module's own `bytecode_shape`. Function imports from `multilinear` stay allowed, and the proof must work for any typed behavior of them. All modules share one store and one memory address.
+
+The implementation milestone must prove the following statement in `Bytecode.v`.
+
+```coq
+From PQAI Require Import ArtifactBytes.
+From Specs Require Import BytecodeContract.
+
+Theorem prepare_accepted :
+  BytecodeContract.prepare bytecode_bytes protocol_bytes hash_bytes keccak_bytes.
+```
+
+The obligations for parsing, linking, termination, results and preservation are those of `bytecode.shape`, except that scratch may change with either answer.
+
+## Reference and tests
+
+Every answer comes from the pinned `Bytecode::new` and `fiat_shamir_iv`, which are public. Lean hashes the [same string](https://github.com/leanEthereum/leanVM/blob/114ddac89af0f329d947238fa72920d668d45f76/formal/Spec/Verifier/Lib.lean#L163-L172). Like the rest of the Lean verifier, it does so for any list of words, and the contract follows Rust, as for `bytecode.shape`.
+
+Run `./ltp test bytecode.prepare` and `./ltp test bytecode.prepare --extended`. The [adapter](adapter.rs) runs all cases of `bytecode.shape`. They include every changed bit of a program with one instruction of each kind, which either is rejected or changes the IV as in Rust. It adds 256 programs of 64 to 2¹³ random instructions, half of them with one changed bit. The IV of the program in the contract is written out, and was also computed without the pinned crate. For 1 to 32 instructions the adapter compares the IV with `keccak_hash` of the tag and the input. It forbids the digests of seven wrong strings: without the tag, with the tag at the end, cut to eight bytes or filled up to sixteen, with big-endian words, instruction by instruction, and without the last word.
+
+The 90 error cases are the 67 of `bytecode.shape` and 23 with valid regions and too little room. The output has 0, 1 or 31 bytes. Or scratch is empty, one byte too small, or without room for the tag, the input or the 400 bytes, also where the minimum is 1 when it wraps at 2³². The memory of these cases holds no program, so a module that answers `01` before it checks the capacities fails. Five cases place a nonempty output in ways that no error case of `bytecode.shape` can: it ends where the input starts, scratch ends where it starts, scratch comes first, an empty input lies inside it, or it has more than 2³¹ bytes.
+
+The contract excludes the following mistakes, but the tests do not show them.
+
+- A call with enough room is refused only for addresses, lengths or capacities that no test uses, such as an output capacity that is no multiple of eight.
+- The copy of the input runs one word too far and leaves scratch. The runner puts the same bytes behind the input and behind scratch, so nothing changes.
+- The mistake appears only above 2¹³ instructions.
+- A rejected program is accepted at an address other than 0, or its rejection writes into the unused output far from both ends.
+- The IV depends on old contents of scratch between its first and its last 64 bytes.
+- `hash.hash_digest` is not imported.
