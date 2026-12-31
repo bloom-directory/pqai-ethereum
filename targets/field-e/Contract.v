@@ -389,5 +389,121 @@ Definition mul (e_bytes k_bytes : list Byte.byte) : Prop :=
     forall (hfc : host_function_class) (memory : BlockUpdateMemory)
            (runtime : @host hfc memory), @mul_correct hfc memory runtime m km.
 
+(* Powers of a, multiplied up from one, so a^0 = 1 for every a, zero
+   included. Rust computes one power by squaring in E::pow and a list of
+   them by repeated multiplication in powers. Multiplication in E is
+   associative, so both give these elements. *)
+Fixpoint power (a : E) (n : nat) : E :=
+  match n with
+  | O => embed I64.one
+  | S n => product (power a n) a
+  end.
+
+(* y has order seven. *)
+Example cycle_of_y :
+  List.map (fun n => limbs (power (element 0 1 0) n)) (seq 0 8) =
+  [(1, 0, 0); (0, 1, 0); (0, 0, 1); (1, 1, 0);
+   (0, 1, 1); (1, 1, 1); (1, 0, 1); (1, 0, 0)]%Z.
+Proof. vm_compute. reflexivity. Qed.
+(* 0^0 is one. *)
+Example powers_of_zero :
+  List.map (fun n => limbs (power (element 0 0 0) n)) (seq 0 3) =
+  [(1, 0, 0); (0, 0, 0); (0, 0, 0)]%Z.
+Proof. vm_compute. reflexivity. Qed.
+(* x^64 folds back to x^4 + x^3 + x + 1. *)
+Example powers_of_x :
+  List.map (fun n => limbs (power (element 2 0 0) n)) [63; 64] =
+  [(2^63, 0, 0); (27, 0, 0)]%Z.
+Proof. vm_compute. reflexivity. Qed.
+
+(* The square of the first reference vector in the pinned Rust source. *)
+Example reference_square :
+  limbs (power (element 0x950e87d7f5606615 0x2c61275c9e6b6cf8 0x1f00bca0042db923) 2) =
+  (0x8fba131ad5d46b8c, 0x1c170457f537a805, 0x3632cc098ca15135)%Z.
+Proof. vm_compute. reflexivity. Qed.
+
+(* The second input is a range: the first exponent and the count, each a
+   little-endian word. *)
+Definition powers_signature := add_signature.
+Definition powers_regions (p pl q ql out n scratch k : I32.int) :=
+  regions p pl out n scratch k /\
+  I32.unsigned ql = 16%Z /\ in_bounds q ql /\
+  disjoint q ql out n /\ disjoint q ql scratch k /\ disjoint p pl q ql.
+
+Definition k_square_import ty := Build_module_import
+  (list_byte_of_string "field-k") (list_byte_of_string "k_square") (MID_func ty).
+
+Section Powers.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory}
+        {runtime : @host hfc memory}.
+
+(* The same resolution as add_linked, with k_square as the linked export. *)
+Definition powers_linked m km s inst a ma :=
+  linked "e_powers" m s inst a ma /\
+  exists ki ka,
+    FieldKContract.linked "k_square" km s ki ka /\
+    Forall2 (fun imp addr =>
+      (exists i, In (Build_module_export (imp_name imp) (MED_func i)) (mod_exports km) /\
+                 lookup_N (inst_funcs ki) i = Some addr) /\
+      (imp_name imp = list_byte_of_string "k_square" -> addr = ka))
+      (List.filter (fun imp => negb (is_memory imp)) (mod_imports m))
+      (firstn (List.length (function_imports m)) (inst_funcs inst)).
+
+(* Element i of the output is a^(first + i). The exponent is an integer and
+   does not wrap at 2^64. Only the 24 * count bytes at out may differ. *)
+Definition powers_written (ma : memaddr) (a : E) (first count : Z) (out : I32.int)
+    (s t : store_record) : Prop :=
+  s_funcs t = s_funcs s /\ s_tables t = s_tables s /\ s_globals t = s_globals s /\
+  s_elems t = s_elems s /\ s_datas t = s_datas s /\
+  List.length (s_mems t) = List.length (s_mems s) /\
+  (forall other, other <> ma -> lookup_N (s_mems t) other = lookup_N (s_mems s) other) /\
+  exists before after,
+    lookup_N (s_mems s) ma = Some before /\ lookup_N (s_mems t) ma = Some after /\
+    meminst_type after = meminst_type before /\
+    mem_length after = mem_length before /\
+    (forall i, (0 <= i < count)%Z ->
+      read_bytes after (Z.to_N (I32.unsigned out + 24 * i)) 24 =
+      Some (encode (power a (Z.to_nat (first + i))))) /\
+    forall x : N,
+      (Z.of_N x < I32.unsigned out \/ I32.unsigned out + 24 * count <= Z.of_N x)%Z ->
+      mem_lookup x (meminst_data after) = mem_lookup x (meminst_data before).
+
+(* Both inputs are read from the initial memory. The result is the number
+   of bytes as a nonnegative i32, so an answer of 2^31 bytes or more never
+   fits. Z does not wrap, so a large count cannot pass for a small one. *)
+Definition powers_outcome ma p pl q ql out n scratch k s t result :=
+  let valid := powers_regions p pl q ql out n scratch k in
+  (~ valid /\ result = I32.repr (-2) /\ t = s) \/
+  (valid /\ exists mem xs range a,
+    lookup_N (s_mems s) ma = Some mem /\
+    read_bytes mem (Z.to_N (I32.unsigned p)) 24 = Some xs /\ decode xs = Some a /\
+    read_bytes mem (Z.to_N (I32.unsigned q)) 16 = Some range /\
+    let first := I64.unsigned (limb range 0) in
+    let count := I64.unsigned (limb range 1) in
+    let fits := (24 * count <= I32.unsigned n /\ 24 * count < 2^31)%Z in
+    ((~ fits /\ result = I32.repr (-1) /\ t = s) \/
+     (fits /\ result = I32.repr (24 * count) /\ powers_written ma a first count out s t))).
+
+Definition powers_correct m km :=
+  (exists s inst a ma, powers_linked m km s inst a ma) /\
+  forall s inst a ma, powers_linked m km s inst a ma ->
+  forall hs caller p pl q ql out n scratch k,
+    finishes
+      (fun final => exists t result,
+        final = (hs, t, caller, v_to_e_list [word result]) /\
+        powers_outcome ma p pl q ql out n scratch k s t result)
+      (hs, s, caller,
+       v_to_e_list (List.map word [p; pl; q; ql; out; n; scratch; k]) ++ [AI_invoke a]).
+End Powers.
+
+Definition powers (e_bytes k_bytes : list Byte.byte) : Prop :=
+  FieldKContract.square k_bytes /\
+  exists m km, run_parse_module e_bytes = Some m /\ run_parse_module k_bytes = Some km /\
+    interface_for powers_signature "e_powers" m /\
+    (exists ty, In (k_square_import ty) (mod_imports m) /\
+                lookup_N (mod_types m) ty = Some FieldKContract.square_signature) /\
+    forall (hfc : host_function_class) (memory : BlockUpdateMemory)
+           (runtime : @host hfc memory), @powers_correct hfc memory runtime m km.
+
 Definition accepted e_bytes k_bytes :=
-  codec e_bytes /\ add e_bytes k_bytes /\ mul e_bytes k_bytes.
+  codec e_bytes /\ add e_bytes k_bytes /\ mul e_bytes k_bytes /\ powers e_bytes k_bytes.

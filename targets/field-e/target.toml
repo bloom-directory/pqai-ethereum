@@ -55,3 +55,21 @@ inputs = 2
 output = "returned-length"
 scratch = "preserve"
 on_error = "preserve"
+
+[[milestones]]
+id = "field-e.powers"
+title = "Raise an element of E to consecutive powers"
+summary = "Write the powers of one element for a range of exponents in ascending order. Exponent zero gives one, and an empty range writes nothing."
+statement = "powers"
+theorem = "powers_accepted"
+requires = ["field-e.mul", "field-k.square"]
+
+[milestones.export]
+name = "e_powers"
+abi = "buffers"
+inputs = 2
+
+[milestones.export.memory]
+output = "returned-length"
+scratch = "preserve"
+on_error = "preserve"

@@ -156,7 +156,7 @@
         },
         {
           "id": "field-e.powers",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "field-e.mul",
             "field-k.square"
@@ -587,7 +587,7 @@
       "milestones": [
         {
           "id": "layout.tables",
-          "scope": "waiting",
+          "scope": "ready",
           "requires": [
             "protocol.parameters",
             "field-e.powers"
