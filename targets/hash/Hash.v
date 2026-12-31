@@ -852,3 +852,293 @@ Proof.
         Show.
 Abort.
 End Main.
+
+Section BlockInv.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory} {runtime : @host hfc memory}.
+
+Lemma reduce_block_inv hs s f (body : list basic_instruction) tail hs' s' f' es' :
+  reduce hs s f (AI_basic (BI_block (BT_valtype None) body) :: tail) hs' s' f' es' ->
+  hs' = hs /\ s' = s /\ f' = f /\ es' = AI_label 0 [] (to_e_list body) :: tail.
+Proof.
+  intro H.
+  remember (AI_basic (BI_block (BT_valtype None) body) :: tail) as es0 eqn:Ees in H |- *.
+  revert body tail Ees.
+  induction H; intros body tail Ees; try discriminate; try assumption.
+  - (* r_simple *)
+    subst e. inversion H; subst.
+    + destruct ref; cbn [vref_to_e] in H0; discriminate H0.
+    + destruct v as [a | b | c]; cbn [v_to_e] in H1.
+      * discriminate H1.
+      * discriminate H1.
+      * destruct c; cbn [vref_to_e] in H1; discriminate H1.
+    + destruct v1 as [a | b | c]; cbn [v_to_e] in H0.
+      * discriminate H0.
+      * discriminate H0.
+      * destruct c; cbn [vref_to_e] in H0; discriminate H0.
+    + destruct v1 as [a | b | c]; cbn [v_to_e] in H0.
+      * discriminate H0.
+      * discriminate H0.
+      * destruct c; cbn [vref_to_e] in H0; discriminate H0.
+    + destruct v as [a | b | c]; cbn [v_to_e] in H1.
+      * discriminate H1.
+      * discriminate H1.
+      * destruct c; cbn [vref_to_e] in H1; discriminate H1.
+    + destruct lh as [vs t0 | k vs nn es1 lh' es2].
+      * (* LH_base *)
+        cbn [lfill seq.cat List.app] in H1.
+        destruct vs as [| v vs'].
+        -- cbn in H1. discriminate H1.
+        -- cbn [v_to_e_list List.app seq.cat] in H1.
+           destruct v as [a | b | c]; cbn [v_to_e] in H1.
+           ++ discriminate H1.
+           ++ discriminate H1.
+           ++ destruct c; cbn [vref_to_e] in H1; discriminate H1.
+      * (* LH_rec *)
+        cbn [lfill seq.cat List.app] in H1.
+        destruct vs as [| v vs'].
+        -- cbn [v_to_e_list List.app seq.cat] in H1. discriminate H1.
+        -- cbn [v_to_e_list List.app seq.cat] in H1.
+           destruct v as [a | b | c]; cbn [v_to_e] in H1.
+           ++ discriminate H1.
+           ++ discriminate H1.
+           ++ destruct c; cbn [vref_to_e] in H1; discriminate H1.
+  - (* r_block *)
+    destruct vs as [| v vs'].
+    + destruct tail as [| t ts].
+      * cbn [seq.cat List.app] in Ees. injection Ees as Hbe Hnil.
+        subst tb. subst es.
+        cbn [expand] in H. injection H as Ht1 Ht2. subst t1s t2s.
+        cbn in H3. subst m.
+        repeat split; try reflexivity. Show.
+      * cbn [seq.cat List.app] in Ees. injection Ees as Hbe Hnil Heq. discriminate Heq.
+    + cbn [seq.cat List.app] in Ees. injection Ees as Hv _.
+      exfalso. rewrite Hv in H0. cbn [const_list List.forallb is_const e_to_v_opt e_to_vref_opt] in H0. discriminate H0.
+  - (* r_loop *)
+    destruct vs as [| v vs'].
+    + cbn [seq.cat List.app] in Ees. injection Ees as Hbe Hnil. discriminate Hbe.
+    + cbn [seq.cat List.app] in Ees. injection Ees as Hv _.
+      exfalso. rewrite Hv in H0. cbn [const_list List.forallb is_const e_to_v_opt e_to_vref_opt] in H0. discriminate H0.
+  - (* return_call_indirect success *)
+    destruct v as [a0 | b0 | c0]; cbn [v_to_e] in Ees.
+    + injection Ees as Hbe Hnil. discriminate Hbe.
+    + injection Ees as Hbe Hnil. discriminate Hbe.
+    + destruct c0; cbn [vref_to_e] in Ees; injection Ees as Hbe Hnil; discriminate Hbe.
+  - (* return_call_indirect failure *)
+    destruct v as [a0 | b0 | c0]; cbn [v_to_e] in Ees.
+    + injection Ees as Hbe Hnil. discriminate Hbe.
+    + injection Ees as Hbe Hnil. discriminate Hbe.
+    + destruct c0; cbn [vref_to_e] in Ees; injection Ees as Hbe Hnil; discriminate Hbe.
+  - (* r_invoke_native *)
+    subst ves.
+    destruct vs as [| v vs'].
+    + cbn [v_to_e_list List.app seq.cat] in Ees. injection Ees as Hbe Hnil. discriminate Hbe.
+    + cbn [v_to_e_list List.app seq.cat] in Ees.
+      destruct v as [a0 | b0 | c0]; cbn [v_to_e] in Ees.
+      * injection Ees as Hbe Hnil. discriminate Hbe.
+      * injection Ees as Hbe Hnil. discriminate Hbe.
+      * destruct c0; cbn [vref_to_e] in Ees; injection Ees as Hbe Hnil; discriminate Hbe.
+  - (* invoke_host_success *)
+    subst ves.
+    destruct vcs as [| v vs'].
+    + cbn [v_to_e_list List.app seq.cat] in Ees. injection Ees as Hbe Hnil. discriminate Hbe.
+    + cbn [v_to_e_list List.app seq.cat] in Ees.
+      destruct v as [a0 | b0 | c0]; cbn [v_to_e] in Ees.
+      * injection Ees as Hbe Hnil. discriminate Hbe.
+      * injection Ees as Hbe Hnil. discriminate Hbe.
+      * destruct c0; cbn [vref_to_e] in Ees; injection Ees as Hbe Hnil; discriminate Hbe.
+  - (* invoke_host_diverge *)
+    subst ves.
+    destruct vcs as [| v vs'].
+    + cbn [v_to_e_list List.app seq.cat] in Ees. injection Ees as Hbe Hnil. discriminate Hbe.
+    + cbn [v_to_e_list List.app seq.cat] in Ees.
+      destruct v as [a0 | b0 | c0]; cbn [v_to_e] in Ees.
+      * injection Ees as Hbe Hnil. discriminate Hbe.
+      * injection Ees as Hbe Hnil. discriminate Hbe.
+      * destruct c0; cbn [vref_to_e] in Ees; injection Ees as Hbe Hnil; discriminate Hbe.
+  - (* local_set *)
+    destruct v as [a0 | b0 | c0]; cbn [v_to_e] in Ees.
+    + injection Ees as Hbe Hnil. discriminate Hbe.
+    + injection Ees as Hbe Hnil. discriminate Hbe.
+    + destruct c0; cbn [vref_to_e] in Ees; injection Ees as Hbe Hnil; discriminate Hbe.
+  - (* global_set *)
+    destruct v as [a0 | b0 | c0]; cbn [v_to_e] in Ees.
+    + injection Ees as Hbe Hnil. discriminate Hbe.
+    + injection Ees as Hbe Hnil. discriminate Hbe.
+    + destruct c0; cbn [vref_to_e] in Ees; injection Ees as Hbe Hnil; discriminate Hbe.
+  - (* table_grow *)
+    destruct tabinit; cbn [vref_to_e] in Ees; injection Ees as Hbe Hnil; discriminate Hbe.
+  - (* table_grow failure *)
+    destruct tabinit; cbn [vref_to_e] in Ees; injection Ees as Hbe Hnil; discriminate Hbe.
+  - (* r_label *)
+    destruct lh as [vs t0 | k vs nn es1 lh' es2].
+    + (* LH_base *)
+      cbn [lfill seq.cat List.app] in H0, H1.
+      destruct vs as [| v vs'].
+      * cbn [v_to_e_list List.app] in H0.
+        destruct es as [| e es''].
+        -- exfalso. destruct (step_focus _ _ _ _ _ _ _ _ H) as (b & r & a & Hf & _).
+           cbn [focus] in Hf. discriminate Hf.
+        -- cbn in H0. rewrite Ees in H0. injection H0 as He Hseq. subst e.
+           destruct es'' as [| e' es''']; cbn in Hseq.
+           ++ destruct (IHreduce body [] eq_refl) as (A & B & C & D).
+              repeat split; auto.
+              rewrite <- H1, D. cbn. rewrite <- Hseq. reflexivity.
+           ++ destruct (IHreduce body (e' :: es''') eq_refl) as (A & B & C & D).
+              repeat split; auto.
+              rewrite <- H1, D. cbn. rewrite <- Hseq. reflexivity.
+      * cbn in H0. rewrite Ees in H0.
+        destruct v as [a | b | c]; cbn [v_to_e] in H0.
+        -- injection H0 as Hhead _. discriminate Hhead.
+        -- injection H0 as Hhead _. discriminate Hhead.
+        -- destruct c; cbn [vref_to_e] in H0; injection H0 as Hhead _; discriminate Hhead.
+    + (* LH_rec *)
+      cbn [lfill seq.cat List.app] in H0.
+      destruct vs as [| v vs'].
+      * cbn in H0. rewrite Ees in H0. injection H0 as Hhead _. discriminate Hhead.
+      * cbn in H0. rewrite Ees in H0.
+        destruct v as [a | b | c]; cbn [v_to_e] in H0.
+        -- injection H0 as Hhead _. discriminate Hhead.
+        -- injection H0 as Hhead _. discriminate Hhead.
+        -- destruct c; cbn [vref_to_e] in H0; injection H0 as Hhead _; discriminate Hhead.
+Qed.
+End BlockInv.
+
+Section BlockStep.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory} {runtime : @host hfc memory}.
+
+Lemma lfill_not_block (body : list basic_instruction) tail i (hole : lholed i)
+    (vs : list administrative_instruction) (jump : administrative_instruction) :
+  const_list vs = true ->
+  (jump = AI_basic BI_return \/ (exists a, jump = AI_return_invoke a) \/
+     (exists j, jump = AI_basic (BI_br j))) ->
+  AI_basic (BI_block (BT_valtype None) body) :: tail <> lfill hole (vs ++ [jump]).
+Proof.
+  intros Hc Hj E.
+  destruct hole as [vs0 t0 | k vs0 nn es1 lh' es2].
+  - cbn in E.
+    destruct vs0 as [| v vs0'].
+    + cbn in E.
+      destruct vs as [| v vs'].
+      * cbn in E. injection E as Hh _.
+        destruct Hj as [Hj | [Hj | Hj]].
+        -- rewrite Hj in Hh. discriminate Hh.
+        -- destruct Hj as (a & Hj). rewrite Hj in Hh. discriminate Hh.
+        -- destruct Hj as (j & Hj). rewrite Hj in Hh. discriminate Hh.
+      * cbn in E. injection E as Hv _.
+        rewrite <- Hv in Hc. cbn [const_list List.forallb is_const e_to_v_opt e_to_vref_opt] in Hc. discriminate Hc.
+    + cbn in E.
+      destruct v as [a|b|c]; cbn [v_to_e] in E.
+      -- injection E as Hh _. discriminate Hh.
+      -- injection E as Hh _. discriminate Hh.
+      -- destruct c as [t|a0|e0]; cbn [vref_to_e] in E; injection E as Hh _; discriminate Hh.
+  - cbn in E.
+    destruct vs0 as [| v vs0'].
+    + cbn in E. injection E as Hh _. discriminate Hh.
+    + cbn in E.
+      destruct v as [a|b|c]; cbn [v_to_e] in E.
+      -- injection E as Hh _. discriminate Hh.
+      -- injection E as Hh _. discriminate Hh.
+      -- destruct c as [t|a0|e0]; cbn [vref_to_e] in E; injection E as Hh _; discriminate Hh.
+Qed.
+
+Lemma lfill_not_label (body : list basic_instruction) tail i (hole : lholed i)
+    (vs : list administrative_instruction) (jump : administrative_instruction) :
+  const_list vs = true ->
+  (jump = AI_basic BI_return \/ (exists a, jump = AI_return_invoke a)) ->
+  [AI_label 1 [] (AI_basic (BI_block (BT_valtype None) body) :: tail)] <> lfill hole (vs ++ [jump]).
+Proof.
+  intros Hc Hj E.
+  destruct hole as [vs0 t0 | k vs0 nn es1 lh' es2].
+  - cbn in E.
+    destruct vs0 as [| v vs0'].
+    + cbn in E.
+      destruct vs as [| v vs'].
+      * cbn in E. injection E as Hjump _.
+        destruct Hj as [Hj | Hj].
+        -- rewrite Hj in Hjump. discriminate Hjump.
+        -- destruct Hj as (a & Hj). rewrite Hj in Hjump. discriminate Hjump.
+      * cbn in E. injection E as Hv _.
+        rewrite <- Hv in Hc. cbn [const_list List.forallb is_const e_to_v_opt e_to_vref_opt] in Hc. discriminate Hc.
+    + cbn in E.
+      destruct v as [a|b|c]; cbn [v_to_e] in E.
+      -- injection E as Hh _. discriminate Hh.
+      -- injection E as Hh _. discriminate Hh.
+      -- destruct c as [t|a0|e0]; cbn [vref_to_e] in E; injection E as Hh _; discriminate Hh.
+  - cbn in E.
+    destruct vs0 as [| v vs0'].
+    + cbn in E. injection E as Hnn Hes1 Hl Hes2.
+      exfalso.
+      refine (lfill_not_block body tail k lh' vs jump Hc _ Hl).
+      destruct Hj as [Hj | Hj]; [left; exact Hj | right; left; exact Hj].
+    + cbn in E.
+      destruct v as [a|b|c]; cbn [v_to_e] in E.
+      -- injection E as Hh _. discriminate Hh.
+      -- injection E as Hh _. discriminate Hh.
+      -- destruct c as [t|a0|e0]; cbn [vref_to_e] in E; injection E as Hh _; discriminate Hh.
+Qed.
+
+Lemma block_step (goal : state -> Prop) hs s caller inner (body : list basic_instruction) tail :
+  finishes goal (running hs s caller inner (AI_label 0 [] (to_e_list body) :: tail)) ->
+  finishes goal (running hs s caller inner (AI_basic (BI_block (BT_valtype None) body) :: tail)).
+Proof.
+  intro Hnext.
+  eapply (forced (KeccakContract.finishes goal) (KeccakContract.step goal))
+    with (next := running hs s caller inner (AI_label 0 [] (to_e_list body) :: tail)).
+  - change (reduce hs s caller
+        [AI_frame 1 inner [AI_label 1 [] (AI_basic (BI_block (BT_valtype None) body) :: tail)]]
+        hs s caller
+        [AI_frame 1 inner [AI_label 1 [] (AI_label 0 [] (to_e_list body) :: tail)]]).
+    apply wrapper_step.
+    eapply r_label with (lh := LH_base [] tail)
+        (es := [AI_basic (BI_block (BT_valtype None) body)])
+        (es' := [AI_label 0 [] (to_e_list body)])
+        (les := AI_basic (BI_block (BT_valtype None) body) :: tail)
+        (les' := AI_label 0 [] (to_e_list body) :: tail).
+    + eapply r_block with (vs := []) (n := 0) (m := 0) (tb := BT_valtype None)
+                          (t1s := []) (t2s := []) (es := body)
+                          (f := inner) (s := s) (hs := hs).
+      cbn [expand]. reflexivity.
+      reflexivity.
+      reflexivity.
+      reflexivity.
+      reflexivity.
+      cbn. reflexivity.
+      cbn. reflexivity.
+  - intros t Hred.
+    destruct t as [[[hs' s'] caller'] es'].
+    unfold reduce_tuple, running in Hred. cbn [fst snd] in Hred.
+    destruct (step_focus _ _ _ _ _ _ _ _ Hred) as (b & redex & a & Hfoc & Hallowed).
+    cbn [focus] in Hfoc. injection Hfoc as Hb Hredex Ha. subst b redex a.
+    simpl in Hallowed.
+    destruct Hallowed as [HL | HR].
+    + destruct HL as (Hcaller & inner' & body' & Hred2 & Hes').
+      destruct (step_focus _ _ _ _ _ _ _ _ Hred2) as (b2 & redex2 & a2 & Hfoc2 & Hallowed2).
+      cbn [focus] in Hfoc2. injection Hfoc2 as Hb2 Hredex2 Ha2. subst b2 redex2 a2.
+      simpl in Hallowed2.
+      destruct Hallowed2 as [HL2 | HR2].
+      * destruct HL2 as (body'' & Hred3 & Hes'').
+        pose proof (reduce_block_inv hs s inner body tail hs' s' inner' body'' Hred3) as Hinv.
+        destruct Hinv as (E1 & E2 & E3 & E4).
+        subst hs' s' inner' body''.
+        rewrite Hcaller. rewrite Hes'. rewrite Hes''. cbn. reflexivity.
+      * destruct HR2 as (Hs1 & Hs2 & Hs3 & HD).
+        subst hs' s' inner' caller'.
+        destruct HD as [[Hf _] | [Ht | Hbr]].
+        -- discriminate Hf.
+        -- injection Ht as Hh _. discriminate Hh.
+        -- destruct Hbr as (i & hole & vs & Hc & Hl).
+           exfalso.
+           refine (lfill_not_block body tail i hole vs (AI_basic (BI_br (N.of_nat i))) Hc _ Hl).
+           right; right; exists (N.of_nat i); reflexivity.
+    + destruct HR as (Hs1 & Hs2 & Hs3 & HD).
+      subst hs' s' caller'.
+      destruct HD as [HD1 | HD2].
+      -- destruct HD1 as (Hf & _). discriminate Hf.
+      -- destruct HD2 as [Ht | Hbr].
+         ++ injection Ht as Hh. discriminate Hh.
+         ++ destruct Hbr as (i & hole & vs & jump & Hc & Hj & Hl).
+            exfalso.
+            exact (lfill_not_label body tail i hole vs jump Hc Hj Hl).
+  - exact Hnext.
+Qed.
+End BlockStep.
