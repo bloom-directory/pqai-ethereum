@@ -832,7 +832,7 @@
       "milestones": [
         {
           "id": "whir.config",
-          "scope": "ready",
+          "scope": "registered",
           "requires": [
             "protocol.parameters"
           ],
