@@ -132,7 +132,6 @@ The 90 error cases are the 67 of `bytecode.shape` and 23 with valid regions and 
 The contract excludes the following mistakes, but the tests do not show them.
 
 - A call with enough room is refused only for addresses, lengths or capacities that no test uses, such as an output capacity that is no multiple of eight.
-- The copy of the input runs one word too far and leaves scratch. The runner puts the same bytes behind the input and behind scratch, so nothing changes.
 - The mistake appears only above 2¹³ instructions.
 - A rejected program is accepted at an address other than 0, or its rejection writes into the unused output far from both ends.
 - The IV depends on old contents of scratch between its first and its last 64 bytes.
