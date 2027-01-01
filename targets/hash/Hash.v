@@ -735,124 +735,6 @@ Qed.
 End Zeros.
 
 
-Section Main.
-Context {hfc : host_function_class} {memory : BlockUpdateMemory} {runtime : @host hfc memory}.
-
-Definition digest_goal (hs : host_state) (caller : frame) (s : store_record) (ma : memaddr)
-    (p l q n r k : FieldEContract.I32.int) : state -> Prop :=
-  fun final => exists t result,
-    final = (hs, t, caller, v_to_e_list [KeccakContract.word result]) /\
-    HashContract.digest_outcome ma p l q n r k s t result.
-
-Lemma digest_correct_forall s inst a ma
-    (HL : HashContract.digest_linked digest_module Keccak.keccak_module s inst a ma)
-    hs caller p l q n r k :
-  KeccakContract.finishes (digest_goal hs caller s ma p l q n r k)
-    (hs, s, caller, v_to_e_list (List.map KeccakContract.word [p;l;q;n;r;k]) ++ [AI_invoke a]).
-Proof.
-  unfold HashContract.digest_linked in HL.
-  destruct HL as (HL1 & ki & ka & HL2 & HMAP).
-  unfold FieldEContract.linked in HL1.
-  destruct HL1 as (_ & (imported & own & Efuncs & Himp & Hown) & E_mems & Hmem & Hexport).
-  destruct Hexport as (exi & Hexp & Haddr).
-  unfold FieldEContract.exported_as in Hexp.
-  cbn [digest_module mod_exports] in Hexp.
-  destruct Hexp as [Heq | Hin].
-  2: destruct Hin.
-  assert (Hd := f_equal (@modexp_desc) Heq). injection Hd as Hd. subst exi.
-  assert (Hfi : FieldEContract.function_imports digest_module = [0%N]) by reflexivity.
-  rewrite Hfi in Himp.
-  inversion Himp as [| ty0 addr0 rt ra H0 Hrest]; subst.
-  inversion Hrest; subst.
-  assert (Hmf : mod_funcs digest_module = [digest_function]) by reflexivity.
-  rewrite Hmf in Hown.
-  inversion Hown as [| fn0 oaddr r1 r2 Hown0 Hrest2]; subst.
-  inversion Hrest2; subst.
-  rewrite Efuncs in Haddr. cbn in Haddr.
-  injection Haddr as Haeq. subst a.
-  assert (Hmimp : mod_imports digest_module = [FieldEContract.memory_import; HashContract.permute_import 0%N]) by reflexivity.
-  rewrite Hmimp in HMAP. rewrite Hfi in HMAP.
-  rewrite Efuncs in HMAP. cbn in HMAP.
-  assert (Hka : addr0 = ka).
-  { inversion HMAP as [| im ad r3 r4 Himp0 Hrest3]; subst.
-    apply Himp0. reflexivity. }
-  subst addr0.
-  destruct H0 as (fnx & Hfnx & Hclx).
-  cbn [mod_types digest_module] in Hclx.
-  destruct Hown0 as (ty0 & Hty0 & Hfn0).
-  cbn [modfunc_type digest_function mod_types digest_module] in Hty0.
-  injection Hty0 as Hty0. subst ty0.
-  (* open the native call *)
-  eapply (Termination.native_call
-            (KeccakContract.finishes (digest_goal hs caller s ma p l q n r k))
-            (KeccakContract.step (digest_goal hs caller s ma p l q n r k)))
-    with (args := List.map KeccakContract.word [p;l;q;n;r;k])
-         (defaults := repeat (VAL_num (bitzero T_i32)) 6);
-    [ exact Hfn0 | reflexivity | reflexivity | ].
-  (* guard -2 *)
-  assert (Hb1 : digest_body = Keccak.guard (-2) (zero digest_valid_expr) ++
-                  (Keccak.guard (-1) digest_short_expr ++
-                   (zero_state ++ digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))).
-  { unfold digest_body, digest_guards. rewrite <- app_assoc. reflexivity. }
-  rewrite Hb1.
-  eapply (Keccak.guard_run (digest_goal hs caller s ma p l q n r k) hs s caller
-            (Build_frame (List.map KeccakContract.word [p;l;q;n;r;k] ++
-                         repeat (VAL_num (bitzero T_i32)) 6) inst)
-            (repeat (VAL_num (bitzero T_i32)) 6) [p;l;q;n;r;k] (-2)
-            (zero digest_valid_expr)
-            (Keccak.guard (-1) digest_short_expr ++
-             (zero_state ++ digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))
-            (~ HashContract.digest_regions p l q n r k)
-            (HashContract.digest_regions p l q n r k)).
-  - reflexivity.
-  - vm_compute. repeat split; lia.
-  - cbn [eval zero].
-    destruct (digest_valid_ok p l q n r k) as [[E V]|[E V]]; rewrite E; [right|left]; now split.
-  - intro Hn. exists s, (I32.repr (-2)). split; [reflexivity|]. left. auto.
-  - intro V.
-    eapply (Keccak.guard_run (digest_goal hs caller s ma p l q n r k) hs s caller
-              (Build_frame (List.map KeccakContract.word [p;l;q;n;r;k] ++
-                           repeat (VAL_num (bitzero T_i32)) 6) inst)
-              (repeat (VAL_num (bitzero T_i32)) 6) [p;l;q;n;r;k] (-1)
-              digest_short_expr
-              (zero_state ++ digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output)
-              (I32.unsigned n < 32 \/ I32.unsigned k < 400)%Z
-              (~ (I32.unsigned n < 32 \/ I32.unsigned k < 400)%Z)).
-    + reflexivity.
-    + vm_compute. repeat split; lia.
-    + exact (digest_short_ok p l q n r k).
-    + intros Hs. exists s, (I32.repr (-1)). split; [reflexivity|]. right; left. auto.
-    + intro Hns.
-      destruct V as (VB1 & VB2 & VB3 & VD1 & VD2 & VD3).
-      destruct VB3 as (_ & Hbound).
-      rewrite <- zeros_eq_zero_state.
-      assert (Htapp : forall a b : list basic_instruction,
-                 to_e_list (a ++ b) = to_e_list a ++ to_e_list b).
-      { intros; unfold to_e_list; rewrite map_app; reflexivity. }
-      rewrite Htapp.
-      destruct Hmem as (mem0 & Hms & Hmtype & Hmlen).
-      eapply (zeros_run (digest_goal hs caller s ma p l q n r k) hs caller
-                (Build_frame (map word [p;l;q;n;r;k] ++ repeat dz 6) inst)
-                ma r
-                (to_e_list (digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))).
-      + cbn [lookup_N f_locs]. reflexivity.
-      + cbn [inst_mems f_inst]. exact E_mems.
-      + exact Hms.
-      + unfold offset. rewrite Hmlen. lia.
-      + intros t m' Ut Mt Tt Lt Y R.
-        rewrite Htapp.
-        eapply (digest_setup_run (digest_goal hs caller s ma p l q n r k) hs t caller inst p l q n r k
-                   (to_e_list ([main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))).
-        change (finishes (digest_goal hs caller s ma p l q n r k)
-          (running hs t caller
-            (Build_frame (map word [p;l;q;n;r;k] ++
-                          [word p; word l; word (I32.add r (I32.repr 200))] ++ repeat dz 3) inst)
-            (AI_basic (BI_block (BT_valtype None) [BI_loop (BT_valtype None) loop_body]) ::
-             to_e_list (post_loop_prefix ++ [tail_block] ++ digest_output)))).
-        Show.
-Abort.
-End Main.
-
 Section BlockInv.
 Context {hfc : host_function_class} {memory : BlockUpdateMemory} {runtime : @host hfc memory}.
 
@@ -1294,3 +1176,337 @@ Proof.
 
 Qed.
 End LoopInv.
+
+Section LoopStep.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory} {runtime : @host hfc memory}.
+
+Lemma lfill_not_loop (body : list basic_instruction) i (hole : lholed i)
+    (vs : list administrative_instruction) (jump : administrative_instruction) :
+  const_list vs = true ->
+  (jump = AI_basic BI_return \/ (exists a, jump = AI_return_invoke a) \/
+     (exists j, jump = AI_basic (BI_br j))) ->
+  [AI_basic (BI_loop (BT_valtype None) body)] <> lfill hole (vs ++ [jump]).
+Proof.
+  intros Hc Hj E.
+  destruct hole as [vs0 t0 | k vs0 nn es1 lh' es2].
+  - cbn in E.
+    destruct vs0 as [| v vs0'].
+    + cbn in E.
+      destruct vs as [| v vs'].
+      * cbn in E. injection E as Hh _.
+        destruct Hj as [Hj | [Hj | Hj]].
+        -- rewrite Hj in Hh. discriminate Hh.
+        -- destruct Hj as (a & Hj). rewrite Hj in Hh. discriminate Hh.
+        -- destruct Hj as (j & Hj). rewrite Hj in Hh. discriminate Hh.
+      * cbn in E. injection E as Hv _.
+        rewrite <- Hv in Hc. cbn [const_list List.forallb is_const e_to_v_opt e_to_vref_opt] in Hc. discriminate Hc.
+    + cbn in E.
+      destruct v as [a|b|c]; cbn [v_to_e] in E.
+      -- injection E as Hh _. discriminate Hh.
+      -- injection E as Hh _. discriminate Hh.
+      -- destruct c as [t|a0|e0]; cbn [vref_to_e] in E; injection E as Hh _; discriminate Hh.
+  - cbn in E.
+    destruct vs0 as [| v vs0'].
+    + cbn in E. injection E as Hh _. discriminate Hh.
+    + cbn in E.
+      destruct v as [a|b|c]; cbn [v_to_e] in E.
+      -- injection E as Hh _. discriminate Hh.
+      -- injection E as Hh _. discriminate Hh.
+      -- destruct c as [t|a0|e0]; cbn [vref_to_e] in E; injection E as Hh _; discriminate Hh.
+Qed.
+
+Lemma lfill_not_herecode (body : list basic_instruction) (tail : list administrative_instruction)
+    i (hole : lholed i) (vs : list administrative_instruction) (jump : administrative_instruction) :
+  const_list vs = true ->
+  (jump = AI_basic BI_return \/ (exists a, jump = AI_return_invoke a) \/
+     (exists j, jump = AI_basic (BI_br j))) ->
+  AI_label 0 [] [AI_basic (BI_loop (BT_valtype None) body)] :: tail <> lfill hole (vs ++ [jump]).
+Proof.
+  intros Hc Hj E.
+  destruct hole as [vs0 t0 | k vs0 nn es1 lh' es2].
+  - cbn in E.
+    destruct vs0 as [| v vs0'].
+    + cbn in E.
+      destruct vs as [| v vs'].
+      * cbn in E. injection E as Hh _.
+        destruct Hj as [Hj | [Hj | Hj]].
+        -- rewrite Hj in Hh. discriminate Hh.
+        -- destruct Hj as (a & Hj). rewrite Hj in Hh. discriminate Hh.
+        -- destruct Hj as (j & Hj). rewrite Hj in Hh. discriminate Hh.
+      * cbn in E. injection E as Hv _.
+        rewrite <- Hv in Hc. cbn [const_list List.forallb is_const e_to_v_opt e_to_vref_opt] in Hc. discriminate Hc.
+    + cbn in E.
+      destruct v as [a|b|c]; cbn [v_to_e] in E.
+      -- injection E as Hh _. discriminate Hh.
+      -- injection E as Hh _. discriminate Hh.
+      -- destruct c as [t|a0|e0]; cbn [vref_to_e] in E; injection E as Hh _; discriminate Hh.
+  - cbn in E.
+    destruct vs0 as [| v vs0'].
+    + cbn in E. injection E as Hnn Hes1 Hbody Hes2.
+      exfalso.
+      refine (lfill_not_loop body k lh' vs jump Hc Hj _).
+      exact Hbody.
+    + cbn in E.
+      destruct v as [a|b|c]; cbn [v_to_e] in E.
+      -- injection E as Hh _. discriminate Hh.
+      -- injection E as Hh _. discriminate Hh.
+      -- destruct c as [t|a0|e0]; cbn [vref_to_e] in E; injection E as Hh _; discriminate Hh.
+Qed.
+
+Lemma lfill_not_label2 (body : list basic_instruction) (tail : list administrative_instruction)
+    i (hole : lholed i) (vs : list administrative_instruction) (jump : administrative_instruction) :
+  const_list vs = true ->
+  (jump = AI_basic BI_return \/ (exists a, jump = AI_return_invoke a) \/
+     (exists j, jump = AI_basic (BI_br j))) ->
+  [AI_label 1 [] (AI_label 0 [] [AI_basic (BI_loop (BT_valtype None) body)] :: tail)]
+    <> lfill hole (vs ++ [jump]).
+Proof.
+  intros Hc Hj E.
+  destruct hole as [vs0 t0 | k vs0 nn es1 lh' es2].
+  - cbn in E.
+    destruct vs0 as [| v vs0'].
+    + cbn in E.
+      destruct vs as [| v vs'].
+      * cbn in E. injection E as Hh _.
+        destruct Hj as [Hj | [Hj | Hj]].
+        -- rewrite Hj in Hh. discriminate Hh.
+        -- destruct Hj as (a & Hj). rewrite Hj in Hh. discriminate Hh.
+        -- destruct Hj as (j & Hj). rewrite Hj in Hh. discriminate Hh.
+      * cbn in E. injection E as Hv _.
+        rewrite <- Hv in Hc. cbn [const_list List.forallb is_const e_to_v_opt e_to_vref_opt] in Hc. discriminate Hc.
+    + cbn in E.
+      destruct v as [a|b|c]; cbn [v_to_e] in E.
+      -- injection E as Hh _. discriminate Hh.
+      -- injection E as Hh _. discriminate Hh.
+      -- destruct c as [t|a0|e0]; cbn [vref_to_e] in E; injection E as Hh _; discriminate Hh.
+  - cbn in E.
+    destruct vs0 as [| v vs0'].
+    + cbn in E. injection E as Hnn Hes1 Hbody Hes2.
+      exfalso.
+      refine (lfill_not_herecode body tail k lh' vs jump Hc Hj _).
+      exact Hbody.
+    + cbn in E.
+      destruct v as [a|b|c]; cbn [v_to_e] in E.
+      -- injection E as Hh _. discriminate Hh.
+      -- injection E as Hh _. discriminate Hh.
+      -- destruct c as [t|a0|e0]; cbn [vref_to_e] in E; injection E as Hh _; discriminate Hh.
+Qed.
+
+Lemma loop_step (goal : state -> Prop) hs s caller inner (body : list basic_instruction) tail :
+  finishes goal (running hs s caller inner
+      (AI_label 0 [] [AI_label 0 [AI_basic (BI_loop (BT_valtype None) body)] (to_e_list body)] :: tail)) ->
+  finishes goal (running hs s caller inner
+      (AI_label 0 [] [AI_basic (BI_loop (BT_valtype None) body)] :: tail)).
+Proof.
+  intro Hnext.
+  eapply (forced (KeccakContract.finishes goal) (KeccakContract.step goal))
+    with (next := running hs s caller inner
+      (AI_label 0 [] [AI_label 0 [AI_basic (BI_loop (BT_valtype None) body)] (to_e_list body)] :: tail)).
+  - change (reduce hs s caller
+        [AI_frame 1 inner [AI_label 1 []
+            (AI_label 0 [] [AI_basic (BI_loop (BT_valtype None) body)] :: tail)]]
+        hs s caller
+        [AI_frame 1 inner [AI_label 1 []
+            (AI_label 0 [] [AI_label 0 [AI_basic (BI_loop (BT_valtype None) body)] (to_e_list body)] :: tail)]]).
+    apply wrapper_step.
+    eapply r_label with (lh := LH_base [] tail)
+        (es := [AI_label 0 [] [AI_basic (BI_loop (BT_valtype None) body)]])
+        (es' := [AI_label 0 [] [AI_label 0 [AI_basic (BI_loop (BT_valtype None) body)] (to_e_list body)]])
+        (les := AI_label 0 [] [AI_basic (BI_loop (BT_valtype None) body)] :: tail)
+        (les' := AI_label 0 [] [AI_label 0 [AI_basic (BI_loop (BT_valtype None) body)] (to_e_list body)] :: tail).
+    + eapply r_label with (lh := LH_rec [] 0 [] (LH_base [] []) [])
+          (es := [AI_basic (BI_loop (BT_valtype None) body)])
+          (es' := [AI_label 0 [AI_basic (BI_loop (BT_valtype None) body)] (to_e_list body)])
+          (les := [AI_label 0 [] [AI_basic (BI_loop (BT_valtype None) body)]])
+          (les' := [AI_label 0 [] [AI_label 0 [AI_basic (BI_loop (BT_valtype None) body)] (to_e_list body)]]).
+      * eapply r_loop with (vs := []) (n := 0) (m := 0) (tb := BT_valtype None)
+                           (t1s := []) (t2s := []) (es := body).
+        cbn [expand]. reflexivity.
+        reflexivity.
+        reflexivity.
+        reflexivity.
+        reflexivity.
+      * cbn. reflexivity.
+      * cbn. reflexivity.
+    + cbn. reflexivity.
+    + cbn. reflexivity.
+  - intros t Hred.
+    destruct t as [[[hs' s'] caller'] es'].
+    unfold reduce_tuple, running in Hred. cbn [fst snd] in Hred.
+    destruct (step_focus _ _ _ _ _ _ _ _ Hred) as (b & redex & a & Hfoc & Hallowed).
+    cbn [focus] in Hfoc. injection Hfoc as Hb Hredex Ha. subst b redex a.
+    simpl in Hallowed.
+    destruct Hallowed as [HL | HR].
+    + destruct HL as (Hcaller & inner' & body' & Hred2 & Hes').
+      destruct (step_focus _ _ _ _ _ _ _ _ Hred2) as (b2 & redex2 & a2 & Hfoc2 & Hallowed2).
+      cbn [focus] in Hfoc2. injection Hfoc2 as Hb2 Hredex2 Ha2. subst b2 redex2 a2.
+      simpl in Hallowed2.
+      destruct Hallowed2 as [HL2 | HR2].
+      * destruct HL2 as (body'' & Hred3 & Hes'').
+        destruct (step_focus _ _ _ _ _ _ _ _ Hred3) as (b3 & redex3 & a3 & Hfoc3 & Hallowed3).
+        cbn [focus] in Hfoc3. injection Hfoc3 as Hb3 Hredex3 Ha3. subst b3 redex3 a3.
+        simpl in Hallowed3.
+        destruct Hallowed3 as [HL3 | HR3].
+        -- destruct HL3 as (body''' & Hred4 & Hes''').
+           pose proof (reduce_loop_inv hs s inner body [] hs' s' inner' body''' Hred4) as Hinv.
+           destruct Hinv as (E1 & E2 & E3 & E4).
+           subst hs' s' inner' body'''.
+           rewrite Hcaller. rewrite Hes'. rewrite Hes''. rewrite Hes'''. cbn. reflexivity.
+        -- destruct HR3 as (Hs1 & Hs2 & Hs3 & HD).
+           subst hs' s' inner'.
+           destruct HD as [HD1 | HD2].
+           ++ destruct HD1 as (Hc & _).
+              cbn [const_list List.forallb is_const e_to_v_opt e_to_vref_opt] in Hc. discriminate Hc.
+           ++ destruct HD2 as [Ht | Hbr].
+              ** injection Ht as Hh. discriminate Hh.
+              ** destruct Hbr as (i & hole & vs & Hc & Hl).
+                 exfalso.
+                 refine (lfill_not_loop body i hole vs (AI_basic (BI_br (N.of_nat i))) Hc _ Hl).
+                 right; right; exists (N.of_nat i); reflexivity.
+      * destruct HR2 as (Hs1 & Hs2 & Hs3 & HD).
+        subst hs' s' inner'.
+        destruct HD as [HD1 | HD2].
+        -- destruct HD1 as (Hc & _).
+           cbn [const_list List.forallb is_const e_to_v_opt e_to_vref_opt] in Hc. discriminate Hc.
+        -- destruct HD2 as [Ht | Hbr].
+           ++ injection Ht as Hh. discriminate Hh.
+           ++ destruct Hbr as (i & hole & vs & Hc & Hl).
+              exfalso.
+              refine (lfill_not_herecode body tail i hole vs (AI_basic (BI_br (N.of_nat i))) Hc _ Hl).
+              right; right; exists (N.of_nat i); reflexivity.
+    + destruct HR as (Hs1 & Hs2 & Hs3 & HD).
+      subst hs' s' caller'.
+      destruct HD as [HD1 | HD2].
+      -- destruct HD1 as (Hc & _).
+         cbn [const_list List.forallb is_const e_to_v_opt e_to_vref_opt] in Hc. discriminate Hc.
+      -- destruct HD2 as [Ht | Hbr].
+         ++ injection Ht as Hh. discriminate Hh.
+         ++ destruct Hbr as (i & hole & vs & jump & Hc & Hj & Hl).
+            exfalso.
+            refine (lfill_not_label2 body tail i hole vs jump Hc _ Hl).
+            destruct Hj as [Hj | Hj]; [left; exact Hj | right; left; exact Hj].
+  - exact Hnext.
+Qed.
+End LoopStep.
+
+Section Main.
+Context {hfc : host_function_class} {memory : BlockUpdateMemory} {runtime : @host hfc memory}.
+
+Definition digest_goal (hs : host_state) (caller : frame) (s : store_record) (ma : memaddr)
+    (p l q n r k : FieldEContract.I32.int) : state -> Prop :=
+  fun final => exists t result,
+    final = (hs, t, caller, v_to_e_list [KeccakContract.word result]) /\
+    HashContract.digest_outcome ma p l q n r k s t result.
+
+Lemma digest_correct_forall s inst a ma
+    (HL : HashContract.digest_linked digest_module Keccak.keccak_module s inst a ma)
+    hs caller p l q n r k :
+  KeccakContract.finishes (digest_goal hs caller s ma p l q n r k)
+    (hs, s, caller, v_to_e_list (List.map KeccakContract.word [p;l;q;n;r;k]) ++ [AI_invoke a]).
+Proof.
+  unfold HashContract.digest_linked in HL.
+  destruct HL as (HL1 & ki & ka & HL2 & HMAP).
+  unfold FieldEContract.linked in HL1.
+  destruct HL1 as (_ & (imported & own & Efuncs & Himp & Hown) & E_mems & Hmem & Hexport).
+  destruct Hexport as (exi & Hexp & Haddr).
+  unfold FieldEContract.exported_as in Hexp.
+  cbn [digest_module mod_exports] in Hexp.
+  destruct Hexp as [Heq | Hin].
+  2: destruct Hin.
+  assert (Hd := f_equal (@modexp_desc) Heq). injection Hd as Hd. subst exi.
+  assert (Hfi : FieldEContract.function_imports digest_module = [0%N]) by reflexivity.
+  rewrite Hfi in Himp.
+  inversion Himp as [| ty0 addr0 rt ra H0 Hrest]; subst.
+  inversion Hrest; subst.
+  assert (Hmf : mod_funcs digest_module = [digest_function]) by reflexivity.
+  rewrite Hmf in Hown.
+  inversion Hown as [| fn0 oaddr r1 r2 Hown0 Hrest2]; subst.
+  inversion Hrest2; subst.
+  rewrite Efuncs in Haddr. cbn in Haddr.
+  injection Haddr as Haeq. subst a.
+  assert (Hmimp : mod_imports digest_module = [FieldEContract.memory_import; HashContract.permute_import 0%N]) by reflexivity.
+  rewrite Hmimp in HMAP. rewrite Hfi in HMAP.
+  rewrite Efuncs in HMAP. cbn in HMAP.
+  assert (Hka : addr0 = ka).
+  { inversion HMAP as [| im ad r3 r4 Himp0 Hrest3]; subst.
+    apply Himp0. reflexivity. }
+  subst addr0.
+  destruct H0 as (fnx & Hfnx & Hclx).
+  cbn [mod_types digest_module] in Hclx.
+  destruct Hown0 as (ty0 & Hty0 & Hfn0).
+  cbn [modfunc_type digest_function mod_types digest_module] in Hty0.
+  injection Hty0 as Hty0. subst ty0.
+  (* open the native call *)
+  eapply (Termination.native_call
+            (KeccakContract.finishes (digest_goal hs caller s ma p l q n r k))
+            (KeccakContract.step (digest_goal hs caller s ma p l q n r k)))
+    with (args := List.map KeccakContract.word [p;l;q;n;r;k])
+         (defaults := repeat (VAL_num (bitzero T_i32)) 6);
+    [ exact Hfn0 | reflexivity | reflexivity | ].
+  (* guard -2 *)
+  assert (Hb1 : digest_body = Keccak.guard (-2) (zero digest_valid_expr) ++
+                  (Keccak.guard (-1) digest_short_expr ++
+                   (zero_state ++ digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))).
+  { unfold digest_body, digest_guards. rewrite <- app_assoc. reflexivity. }
+  rewrite Hb1.
+  eapply (Keccak.guard_run (digest_goal hs caller s ma p l q n r k) hs s caller
+            (Build_frame (List.map KeccakContract.word [p;l;q;n;r;k] ++
+                         repeat (VAL_num (bitzero T_i32)) 6) inst)
+            (repeat (VAL_num (bitzero T_i32)) 6) [p;l;q;n;r;k] (-2)
+            (zero digest_valid_expr)
+            (Keccak.guard (-1) digest_short_expr ++
+             (zero_state ++ digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))
+            (~ HashContract.digest_regions p l q n r k)
+            (HashContract.digest_regions p l q n r k)).
+  - reflexivity.
+  - vm_compute. repeat split; lia.
+  - cbn [eval zero].
+    destruct (digest_valid_ok p l q n r k) as [[E V]|[E V]]; rewrite E; [right|left]; now split.
+  - intro Hn. exists s, (I32.repr (-2)). split; [reflexivity|]. left. auto.
+  - intro V.
+    eapply (Keccak.guard_run (digest_goal hs caller s ma p l q n r k) hs s caller
+              (Build_frame (List.map KeccakContract.word [p;l;q;n;r;k] ++
+                           repeat (VAL_num (bitzero T_i32)) 6) inst)
+              (repeat (VAL_num (bitzero T_i32)) 6) [p;l;q;n;r;k] (-1)
+              digest_short_expr
+              (zero_state ++ digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output)
+              (I32.unsigned n < 32 \/ I32.unsigned k < 400)%Z
+              (~ (I32.unsigned n < 32 \/ I32.unsigned k < 400)%Z)).
+    + reflexivity.
+    + vm_compute. repeat split; lia.
+    + exact (digest_short_ok p l q n r k).
+    + intros Hs. exists s, (I32.repr (-1)). split; [reflexivity|]. right; left. auto.
+    + intro Hns.
+      destruct V as (VB1 & VB2 & VB3 & VD1 & VD2 & VD3).
+      destruct VB3 as (_ & Hbound).
+      rewrite <- zeros_eq_zero_state.
+      assert (Htapp : forall a b : list basic_instruction,
+                 to_e_list (a ++ b) = to_e_list a ++ to_e_list b).
+      { intros; unfold to_e_list; rewrite map_app; reflexivity. }
+      rewrite Htapp.
+      destruct Hmem as (mem0 & Hms & Hmtype & Hmlen).
+      eapply (zeros_run (digest_goal hs caller s ma p l q n r k) hs caller
+                (Build_frame (map word [p;l;q;n;r;k] ++ repeat dz 6) inst)
+                ma r
+                (to_e_list (digest_setup ++ [main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))).
+      + cbn [lookup_N f_locs]. reflexivity.
+      + cbn [inst_mems f_inst]. exact E_mems.
+      + exact Hms.
+      + unfold offset. rewrite Hmlen. lia.
+      + intros t m' Ut Mt Tt Lt Y R.
+        rewrite Htapp.
+        eapply (digest_setup_run (digest_goal hs caller s ma p l q n r k) hs t caller inst p l q n r k
+                   (to_e_list ([main_block] ++ post_loop_prefix ++ [tail_block] ++ digest_output))).
+        change (finishes (digest_goal hs caller s ma p l q n r k)
+          (running hs t caller
+            (Build_frame (map word [p;l;q;n;r;k] ++
+                          [word p; word l; word (I32.add r (I32.repr 200))] ++ repeat dz 3) inst)
+            (AI_basic (BI_block (BT_valtype None) [BI_loop (BT_valtype None) loop_body]) ::
+             to_e_list (post_loop_prefix ++ [tail_block] ++ digest_output)))).
+        eapply block_step.
+        eapply loop_step.
+        Show.
+Abort.
+End Main.
+
+
